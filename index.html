@@ -223,9 +223,6 @@ textarea{min-height:84px;resize:vertical;line-height:1.5}
 .tempo-top .now{font:600 22px/1 var(--f-mono);color:var(--piano-ink)}
 .tempo-top .now small{font:400 12px/1 var(--f-body);color:var(--ink-3);margin-left:4px}
 .tempo-top .goal{font-size:13px;color:var(--ink-2)}
-.meter{position:relative;height:14px;border-radius:3px;background:#0c0b10;border:1px solid var(--line);background-image:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--line) calc(10% - 1px) 10%)}
-.meter i{position:absolute;inset:0 auto 0 0;background:var(--piano);border-radius:2px 4px 4px 2px}
-.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);right:0}
 .step{display:flex;gap:6px;align-items:center}
 .step .iconbtn{width:32px;height:32px;font:600 15px/1 var(--f-mono)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
@@ -966,20 +963,20 @@ document.addEventListener('keydown',function(e){
 /* ---------- 피아노 ---------- */
 function pieceTotal(p){return p.logs.reduce(function(a,l){return a+(+l.sec||0)},0)}
 function pieceForm(p){
-  var isNew=!p;p=p||{title:'',composer:'',targetBpm:100,currentBpm:60,section:''};
+  var isNew=!p;p=p||{title:'',composer:'',currentBpm:60,section:''};
   sheet(isNew?'새 연습곡':'연습곡 수정',
     '<label class="f"><span>곡목</span><input type="text" id="f-ptitle" name="title" value="'+esc(p.title)+'" placeholder="예: 녹턴 Op.9 No.2" autocomplete="off"></label>'+
     '<label class="f"><span>작곡가 (선택)</span><input type="text" id="f-composer" name="composer" value="'+esc(p.composer||'')+'" autocomplete="off"></label>'+
-    '<div class="row2"><label class="f"><span>목표 템포 (BPM)</span><input type="number" id="f-target" name="targetBpm" min="20" max="300" value="'+p.targetBpm+'"></label><label class="f"><span>현재 템포 (BPM)</span><input type="number" id="f-current" name="currentBpm" min="20" max="300" value="'+p.currentBpm+'"></label></div>'+
+    '<label class="f"><span>현재 템포 (BPM)</span><input type="number" id="f-current" name="currentBpm" min="20" max="300" value="'+p.currentBpm+'"></label>'+
     '<label class="f"><span>집중 연습 구간</span><input type="text" id="f-section" name="section" value="'+esc(p.section||'')+'" placeholder="예: 16~32마디" autocomplete="off"></label>'+
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="del-piece" data-id="'+p.id+'">삭제</button>')+'<span class="sp"></span><button class="btn piano">저장</button></div>',
     function(fd){
       var title=(fd.get('title')||'').trim();if(!title)return ferr('곡목을 입력하세요.');
-      var tg=Math.round(+fd.get('targetBpm')),cu=Math.round(+fd.get('currentBpm'));
-      if(!(tg>=20&&tg<=300)||!(cu>=20&&cu<=300))return ferr('템포는 20~300 BPM 사이로 입력하세요.');
+      var cu=Math.round(+fd.get('currentBpm'));
+      if(!(cu>=20&&cu<=300))return ferr('템포는 20~300 BPM 사이로 입력하세요.');
       var o=isNew?{id:uid(),logs:[]}:p;
-      o.title=title;o.composer=(fd.get('composer')||'').trim();o.targetBpm=tg;o.currentBpm=cu;o.section=(fd.get('section')||'').trim();
+      o.title=title;o.composer=(fd.get('composer')||'').trim();o.currentBpm=cu;o.section=(fd.get('section')||'').trim();
       if(isNew){S.pieces.push(o);if(S.timer&&!S.timer.pieceId)S.timer.pieceId=o.id}
       save();closeSheet();render();toast(isNew?'연습곡을 추가했습니다.':'연습곡을 저장했습니다.');
     });
@@ -988,7 +985,7 @@ function logForm(p,preSec,fromTimer){
   var mins=preSec?Math.max(1,Math.round(preSec/60)):'';
   sheet('연습 기록 · '+p.title,
     '<div class="row2"><label class="f"><span>날짜</span><input type="date" id="f-ldate" name="date" value="'+today()+'"></label><label class="f"><span>연습 시간 (분)</span><input type="number" id="f-lmin" name="min" min="0" max="600" value="'+mins+'" placeholder="0"></label></div>'+
-    '<label class="f"><span>오늘 도달한 템포 (BPM) · 목표 '+p.targetBpm+'</span><input type="number" id="f-lbpm" name="bpm" min="20" max="300" value="'+(p.currentBpm||'')+'"></label>'+
+    '<label class="f"><span>오늘 도달한 템포 (BPM)</span><input type="number" id="f-lbpm" name="bpm" min="20" max="300" value="'+(p.currentBpm||'')+'"></label>'+
     '<label class="f"><span>연습 일지</span><textarea id="f-ltext" name="text" placeholder="잘된 점, 막힌 마디, 다음에 할 것"></textarea></label>'+
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot"><span class="sp"></span><button class="btn piano">기록 저장</button></div>',
@@ -1004,11 +1001,9 @@ function logForm(p,preSec,fromTimer){
     });
 }
 function pieceCard(p){
-  var pct=p.targetBpm?Math.round(p.currentBpm/p.targetBpm*100):0,scale=Math.max(p.targetBpm,p.currentBpm,1);
   var open=ui.openLogs[p.id],logs=open?p.logs:p.logs.slice(0,2);
-  return '<article class="card"><div class="card-h"><div><h3>'+esc(p.title)+'</h3><div class="sub">'+esc(p.composer||'')+'</div></div><div class="readout piano">'+pct+'%</div></div>'+
-    '<div class="tempo"><div class="tempo-top"><span class="now">'+p.currentBpm+'<small>BPM 현재</small></span><span class="goal">목표 <span class="mono">'+p.targetBpm+'</span> BPM</span></div>'+
-    '<div class="meter" role="img" aria-label="현재 '+p.currentBpm+' BPM, 목표 '+p.targetBpm+' BPM"><i style="width:'+Math.min(100,p.currentBpm/scale*100)+'%"></i><b style="right:'+(100-p.targetBpm/scale*100)+'%"></b></div>'+
+  return '<article class="card"><div class="card-h"><div><h3>'+esc(p.title)+'</h3><div class="sub">'+esc(p.composer||'')+'</div></div></div>'+
+    '<div class="tempo"><div class="tempo-top"><span class="now">'+p.currentBpm+'<small>BPM 현재</small></span></div>'+
     '<div class="step"><button class="iconbtn" data-act="bpm" data-d="-2" data-id="'+p.id+'" aria-label="현재 템포 2 내리기">−</button><button class="iconbtn" data-act="bpm" data-d="2" data-id="'+p.id+'" aria-label="현재 템포 2 올리기">+</button><span class="help">현재 템포를 2씩 조절</span></div></div>'+
     '<dl class="kv"><dt>집중 구간</dt><dd>'+esc(p.section||'정하지 않음')+'</dd><dt>누적 연습</dt><dd>'+fmtDur(pieceTotal(p))+' · '+p.logs.length+'회</dd></dl>'+
     '<div class="card-f"><div class="t-btns"><button class="btn sm piano" data-act="t-pick" data-id="'+p.id+'">'+ic('play')+'타이머로 연습</button><button class="btn sm" data-act="add-log" data-id="'+p.id+'">일지 쓰기</button></div><button class="btn sm ghost" data-act="edit-piece" data-id="'+p.id+'">수정</button></div>'+
@@ -1097,7 +1092,7 @@ function wakeAvg(before,n){
 function goalMeta(g){
   var r=g.ref||{},p;
   if(r.type==='proj'&&(p=find(S.projects,r.id)))return '작업실'+(p.tags[0]?' · '+p.tags[0]:'')+(p.due?' · '+dday(p.due):'');
-  if(r.type==='piece'&&(p=find(S.pieces,r.id)))return '피아노 · '+p.currentBpm+' → '+p.targetBpm+' BPM'+(p.section?' · '+p.section:'');
+  if(r.type==='piece'&&(p=find(S.pieces,r.id)))return '피아노 · '+p.currentBpm+' BPM'+(p.section?' · '+p.section:'');
   if(r.type==='maybe')return '되면 하기에서';
   return CAT[g.cat]||'';
 }
@@ -1147,7 +1142,7 @@ function goalPickSheet(){
   sheet('오늘의 목표 3가지 고르기',
     '<p class="help" id="gp-count">최대 3개까지 고를 수 있어요.</p>'+
     (projs.length?'<fieldset class="f"><legend>작업실 마감</legend><div class="picks">'+projs.map(function(p){var late=p.due&&p.due<td;return opt('proj',p.id,'prod',p.name,'진행률 '+p.progress+'%',p.due?'<span class="mono" style="'+(late||diffD(p.due,td)<=3?'color:var(--alert)':'color:var(--ink-2)')+'">'+dday(p.due)+'</span>':'')}).join('')+'</div></fieldset>':'')+
-    (S.pieces.length?'<fieldset class="f"><legend>피아노 연습곡</legend><div class="picks">'+S.pieces.map(function(p){return opt('piece',p.id,'piano',p.title,(p.section?p.section+' · ':'')+p.currentBpm+' / '+p.targetBpm+' BPM')}).join('')+'</div></fieldset>':'')+
+    (S.pieces.length?'<fieldset class="f"><legend>피아노 연습곡</legend><div class="picks">'+S.pieces.map(function(p){return opt('piece',p.id,'piano',p.title,(p.section?p.section+' · ':'')+p.currentBpm+' BPM')}).join('')+'</div></fieldset>':'')+
     (mb.length?'<fieldset class="f"><legend>되면 하기</legend><div class="picks">'+mb.map(function(m){return opt('maybe',m.id,m.cat,m.title,CAT[m.cat])}).join('')+'</div></fieldset>':'')+
     (customs.length?'<fieldset class="f"><legend>직접 적은 목표</legend><div class="picks">'+customs.map(function(g){return opt('custom',g.id,g.cat,g.title,CAT[g.cat])}).join('')+'</div></fieldset>':'')+
     '<label class="f"><span>직접 적기 (선택)</span><input type="text" id="gp-new" name="newTitle" placeholder="예: 보컬 가이드 녹음" autocomplete="off"></label>'+
@@ -1358,7 +1353,8 @@ function vStats(){
   S.pieces.forEach(function(p){p.logs.forEach(function(l){if(l.date>=ws&&l.date<=we)wsec+=l.sec||0;else if(l.date>=addD(ws,-7)&&l.date<ws)psec+=l.sec||0})});
   var wt=S.tasks.filter(function(t){return t.date>=ws&&t.date<=we}),wd=wt.filter(function(t){return t.status==='done'}).length;
   var act=S.projects.filter(function(p){return p.progress<100}),near=act.filter(function(p){return p.due}).sort(function(a,b){return a.due<b.due?-1:1})[0];
-  var tp=S.pieces.filter(function(p){return p.targetBpm>0}),avg=tp.length?Math.round(tp.reduce(function(a,p){return a+Math.min(1,p.currentBpm/p.targetBpm)},0)/tp.length*100):0;
+  var wbl=S.days.filter(function(d){return d.id>=ws&&d.id<=we}).reduce(function(a,d){return a+d.blocks.length},0);
+  var tp=S.pieces.map(function(p){return {p:p,sec:pieceTotal(p)}}).sort(function(a,b){return b.sec-a.sec}),tmax=Math.max.apply(null,tp.map(function(x){return x.sec}).concat([1]));
   var D=statData();
   var rows=D.days.map(function(d,i){return '<tr><td>'+fmtShort(d)+' ('+WD[pd(d).getDay()]+')</td><td>'+D.prac[i]+'</td><td>'+D.dp[i]+'</td><td>'+D.dq[i]+'</td><td>'+D.dj[i]+'</td><td>'+D.de[i]+'</td></tr>'}).join('');
   return '<div class="vh"><div><h1>통계</h1><p>이번 주와 최근 14일의 기록</p></div></div>'+
@@ -1366,13 +1362,13 @@ function vStats(){
       '<div class="tile"><span class="k">이번 주 연습 시간</span><span class="v">'+fmtDur(wsec)+'</span><span class="s">지난주 '+fmtDur(psec)+'</span></div>'+
       '<div class="tile"><span class="k">이번 주 완료한 일정</span><span class="v">'+wd+' / '+wt.length+'</span><span class="s">'+(wt.length?Math.round(wd/wt.length*100)+'% 완료':'이번 주 일정 없음')+'</span></div>'+
       '<div class="tile"><span class="k">진행 중인 프로젝트</span><span class="v">'+act.length+'</span><span class="s">'+(near?'가장 가까운 마감 '+dday(near.due):'마감 없음')+'</span></div>'+
-      '<div class="tile"><span class="k">평균 템포 달성률</span><span class="v">'+avg+'%</span><span class="s">연습곡 '+tp.length+'곡 기준</span></div>'+
+      '<div class="tile"><span class="k">이번 주 집중 블록</span><span class="v">'+wbl+'</span><span class="s">하루 목표 '+blockGoal()+'개</span></div>'+
     '</div>'+
     '<div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">'+
       '<section class="panel"><div class="ph"><h2>하루 연습 시간 (분)</h2></div><div class="chart" id="ch-prac"></div></section>'+
       '<section class="panel"><div class="ph"><h2>완료한 일정 (개)</h2><div class="legend"><span><i class="sw"></i>음악 작업</span><span><i class="sw piano"></i>피아노 연습</span><span><i class="sw job"></i>알바</span><span><i class="sw etc"></i>기타</span></div></div><div class="chart" id="ch-done"></div></section>'+
       wakeStats()+
-      '<section class="panel"><div class="ph"><h2>곡별 템포 달성률</h2></div>'+(tp.length?'<div class="hbars">'+tp.map(function(p){var r=Math.min(100,Math.round(p.currentBpm/p.targetBpm*100));return '<div class="hbar piano"><div class="hl"><span>'+esc(p.title)+'</span><span>'+p.currentBpm+' / '+p.targetBpm+' BPM · '+r+'%</span></div><div class="track"><i style="width:'+r+'%"></i></div></div>'}).join('')+'</div>':'<p class="empty">연습곡이 없습니다.</p>')+'</section>'+
+      '<section class="panel"><div class="ph"><h2>곡별 누적 연습</h2></div>'+(tp.length?'<div class="hbars">'+tp.map(function(x){var p=x.p;return '<div class="hbar piano"><div class="hl"><span>'+esc(p.title)+'</span><span>'+fmtDur(x.sec)+' · 현재 '+p.currentBpm+' BPM</span></div><div class="track"><i style="width:'+Math.round(x.sec/tmax*100)+'%"></i></div></div>'}).join('')+'</div>':'<p class="empty">연습곡이 없습니다.</p>')+'</section>'+
       '<section class="panel"><div class="ph"><h2>프로젝트 진행률</h2></div>'+(S.projects.length?'<div class="hbars">'+S.projects.map(function(p){return '<div class="hbar"><div class="hl"><span>'+esc(p.name)+'</span><span>'+(p.due?dday(p.due)+' · ':'')+p.progress+'%</span></div><div class="track"><i style="width:'+p.progress+'%"></i></div></div>'}).join('')+'</div>':'<p class="empty">프로젝트가 없습니다.</p>')+'</section>'+
     '</div>'+
     '<details class="tbl panel" style="margin-top:16px"><summary>최근 14일 기록을 표로 보기</summary><div class="tblwrap"><table><thead><tr><th>날짜</th><th>연습(분)</th><th>작업 완료</th><th>피아노 완료</th><th>알바 완료</th><th>기타 완료</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
