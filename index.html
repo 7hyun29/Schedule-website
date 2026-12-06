@@ -1255,12 +1255,10 @@ function maybeSheet(m){
   var has=function(type,id){return S.maybe.some(function(x){return !x.done&&x.ref&&x.ref.type===type&&x.ref.id===id})};
   var projs=isNew?S.projects.filter(function(p){return p.progress<100&&!has('proj',p.id)}).sort(function(a,b){return (a.due||'9')<(b.due||'9')?-1:1}):[];
   var pieces=isNew?S.pieces.filter(function(p){return !has('piece',p.id)}):[];
-  var tasks=isNew?S.tasks.filter(function(t){return t.cat!=='job'&&t.status!=='done'&&!has('task',t.id)}).sort(function(a,b){return a.date<b.date?-1:1}).slice(0,15):[];
   var opt=function(type,id,title,meta,right,cat){return '<label class="pick '+(cat||'prod')+'"><input type="checkbox" name="pick" id="mp-'+type+'-'+id+'" value="'+type+'|'+id+'"><span class="pk-main"><b>'+esc(title)+'</b>'+(meta?'<span>'+esc(meta)+'</span>':'')+'</span>'+(right||'')+'</label>'};
-  var from=(projs.length||pieces.length||tasks.length)?'<fieldset class="f"><legend class="pk-legend">목록에서 가져오기</legend><div class="picks">'+
+  var from=(projs.length||pieces.length)?'<fieldset class="f"><legend class="pk-legend">목록에서 가져오기</legend><div class="picks">'+
       (projs.length?'<span class="pk-sub">작업실 프로젝트</span>'+projs.map(function(p){return opt('proj',p.id,p.name,(p.tags[0]?p.tags[0]+' · ':'')+'진행률 '+p.progress+'%',p.due?'<span class="mono" style="color:var(--ink-2)">'+dday(p.due)+'</span>':'')}).join(''):'')+
       (pieces.length?'<span class="pk-sub">피아노 연습곡</span>'+pieces.map(function(p){return opt('piece',p.id,p.title,(p.section?p.section+' · ':'')+p.currentBpm+' BPM','','piano')}).join(''):'')+
-      (tasks.length?'<span class="pk-sub">남은 일정 (알바 제외)</span>'+tasks.map(function(t){return opt('task',t.id,t.title,CAT[t.cat]+' · '+fmtShort(t.date)+(t.time?' '+timeText(t):''),'',t.cat)}).join(''):'')+
     '</div></fieldset><p class="pk-sub" style="margin:0">또는 직접 적기</p>':'';
   sheet(isNew?'되면 하기 추가':'되면 하기 수정',
     from+
