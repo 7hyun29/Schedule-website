@@ -325,14 +325,15 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .g-title{font-weight:500;font-size:calc(var(--pt,15px)*1.05);overflow-wrap:anywhere}
 .goal.done .g-title{color:var(--ink-3);text-decoration:line-through}
 .g-meta{font-size:12px;color:var(--ink-2)}
-.blks{display:grid;gap:8px}
-.blk{height:46px;border-radius:8px;border:1px dashed #5a5668;font-size:12px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 4px;text-align:center}
-.blk:hover{border-color:var(--ink-2)}
-.blk.on{border:0;background:var(--prod);color:#12101f}
+.blk-row{display:grid;gap:6px}
+.blk-row+.blk-row{margin-top:12px}
+.blks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.blk{height:56px;border-radius:9px;border:1px dashed #5a5668;padding:0 8px;font-size:12px;font-weight:500;color:var(--ink-2);display:flex;align-items:center;justify-content:center;text-align:center}
+.blk span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.35}
+.blk:hover{border-color:var(--ink-2);color:var(--ink)}
+.blk.empty{color:var(--ink-3);font-size:18px;opacity:.6}
+.blk.on{border:0;font-weight:600;background:var(--prod);color:#12101f}
 .blk.on.piano{background:var(--piano);color:#1c1403} .blk.on.job{background:var(--job);color:#06140f} .blk.on.etc{background:var(--etc);color:#121117}
-.bt-run{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;padding:12px;border-radius:9px;background:#0c0b10;border:1px solid var(--line)}
-.bt-run>div:first-child{display:grid}
-.bt-read{font:600 32px/1.1 var(--f-mono);color:var(--ink)}
 .maybe{display:grid}
 .maybe li{display:flex;align-items:center;gap:6px;border-bottom:1px solid #2a2833}
 .maybe li:last-child{border-bottom:0}
@@ -1082,21 +1083,16 @@ function tickUI(){
   var x=tText(),r=$('#t-read'),s=$('#t-sub'),pill=$('#pill');
   if(r){r.textContent=x.read;r.classList.toggle('rest',x.rest)}
   if(s)s.textContent=x.sub;
-  if(t.running&&ui.view!=='piano'){pill.textContent=x.read;pill.classList.add('on')}else if(bt&&ui.view!=='today'){pill.textContent='블록 '+clock(btLeft());pill.classList.add('on')}else pill.classList.remove('on');
-  blockTick();
+  if(t.running&&ui.view!=='piano'){pill.textContent=x.read;pill.classList.add('on')}else pill.classList.remove('on');
 }
 
 /* ---------- 오늘의 계획 (목표 3가지 · 집중 블록 · 되면 하기 · 기상) ---------- */
-var BTKEY='studio-log-block'; /* 블록 타이머는 기기마다 따로 */
-var bt=(function(){try{var o=JSON.parse(localStorage.getItem(BTKEY));return isObj(o)&&o.start?o:null}catch(e){return null}})();
-function saveBt(){try{if(bt)localStorage.setItem(BTKEY,JSON.stringify(bt));else localStorage.removeItem(BTKEY)}catch(e){}}
+try{localStorage.removeItem('studio-log-block')}catch(e){} /* 예전 블록 타이머 기록 정리 */
 function dayRec(date,create){
   var d=find(S.days,date);
   if(!d&&create){d={id:date,wake:'',goals:[],blocks:[]};S.days.push(d);S.days.sort(function(a,b){return a.id<b.id?-1:1})}
   return d;
 }
-function blockGoal(){return S.settings.blockGoal||4}
-function blockMin(){return S.settings.blockMin||50}
 function wakeMin(t){if(!t)return null;var m=+t.slice(0,2)*60+(+t.slice(3));return m<240?m+1440:m} /* 새벽 4시 전 기상은 전날 밤의 연장으로 본다 */
 function minText(m){m=Math.round(m)%1440;return pad(Math.floor(m/60))+':'+pad(m%60)}
 function gapText(m){m=Math.round(Math.abs(m));var h=Math.floor(m/60),r=m%60;return (h?h+'시간'+(r?' ':''):'')+(r||!h?r+'분':'')}
@@ -1192,74 +1188,26 @@ function goalCount(){
   });
   return r;
 }
-function btLeft(){return bt?bt.min*60000-(Date.now()-bt.start):0}
 function blocksPanel(td){
-  var d=dayRec(td),bl=d?d.blocks:[],n=Math.max(blockGoal(),bl.length),cells='';
-  for(var i=0;i<n;i++){var b=bl[i];
-    cells+=b?'<button class="blk on '+b.cat+'" data-act="block-del" data-id="'+b.id+'" aria-label="'+esc(CAT[b.cat]||'')+' 블록 '+b.min+'분, 눌러서 지우기" title="'+esc(b.title||CAT[b.cat]||'')+' · '+b.min+'분">'+esc(b.title?b.title.slice(0,6):(CAT[b.cat]||''))+'</button>'
-      :'<button class="blk" data-act="block-open" aria-label="빈 블록, 눌러서 채우기"></button>'}
-  var run=bt&&bt.date===td;
-  return '<section class="panel"><div class="ph"><h2>집중 블록</h2><span class="mono" style="color:var(--ink-2);font-size:13px">'+bl.length+' / '+blockGoal()+' · 블록당 '+blockMin()+'분</span></div>'+
-    '<div class="blks" style="grid-template-columns:repeat('+Math.min(n,8)+',minmax(0,1fr))">'+cells+'</div>'+
-    (run?'<div class="bt-run"><div><span class="bt-read mono" id="bt-read">'+clock(btLeft())+'</span><span class="g-meta">'+esc(bt.title||CAT[bt.cat]||'')+' 집중 중</span></div><div class="t-btns"><button class="btn piano" data-act="block-finish">끝내고 채우기</button><button class="btn ghost" data-act="block-cancel">취소</button></div></div>'
-      :'<div class="t-btns" style="margin-top:12px"><button class="btn primary" data-act="block-open" data-start="1">'+ic('play')+'다음 블록 시작</button><button class="btn" data-act="block-goal">목표 바꾸기</button></div>')+
-    '<p class="help" style="margin-top:8px">빈 칸을 누르면 타이머 없이 바로 채울 수 있어요. 채운 칸을 누르면 지웁니다.</p></section>';
+  var d=dayRec(td),gs=d?d.goals:[];
+  var row=function(name,list,cat){
+    var cells='';
+    for(var i=0;i<GOAL_MAX;i++){var g=list[i];
+      cells+=g?'<button class="blk '+g.cat+(g.done?' on':'')+'" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+', '+(g.done?'달성. 눌러서 취소':'아직. 눌러서 달성으로 표시')+'"><span>'+esc(g.title)+'</span></button>'
+        :'<button class="blk empty" data-act="goal-pick" aria-label="'+name+' 빈 칸, 눌러서 목표 고르기">+</button>'}
+    var n=list.filter(function(g){return g.done}).length;
+    return '<div class="blk-row"><div class="g-gh"><span>'+name+'</span><span class="mono">'+n+' / '+list.length+'</span></div><div class="blks">'+cells+'</div></div>';
+  };
+  var w=gs.filter(function(g){return !isPianoGoal(g)}),k=gs.filter(isPianoGoal),done=gs.filter(function(g){return g.done}).length;
+  return '<section class="panel"><div class="ph"><h2>달성 블록</h2><span class="mono" style="color:var(--ink-2);font-size:13px">'+done+' / '+gs.length+'</span></div>'+
+    row('작업 목표',w,'prod')+row('건반 연습',k,'piano')+
+    '<p class="help" style="margin-top:10px">목표를 달성하면 칸을 눌러 색칠하세요. 빈 칸을 누르면 목표를 고를 수 있어요.</p></section>';
 }
 function maybePanel(td){
   var list=S.maybe.filter(function(m){return !m.done||m.doneAt===td});
   return '<section class="panel"><div class="ph"><h2>되면 하기<span class="count">'+list.filter(function(m){return !m.done}).length+'</span></h2><button class="btn sm ghost" data-act="maybe-new">'+ic('plus')+'추가</button></div>'+
     (list.length?'<ul class="maybe">'+list.map(function(m){return '<li class="'+(m.done?'done':'')+'"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i></li>'}).join('')+'</ul>':'<p class="empty">언젠가 할 일, 시간 날 때 할 일을 적어 두세요.</p>')+
     '<p class="help" style="margin-top:8px">끝내지 못해도 내일로 그대로 넘어갑니다.</p></section>';
-}
-/* 집중 블록 기록 */
-function blockSheet(start){
-  var td=today(),d=dayRec(td),gs=(d?d.goals:[]).filter(function(g){return !g.done}).concat((d?d.goals:[]).filter(function(g){return g.done}));
-  var opts=gs.map(function(g,i){return '<label class="pick '+g.cat+'"><input type="radio" name="bgoal" id="bg-'+g.id+'" value="'+g.id+'"'+(i===0?' checked':'')+'><span class="pk-main"><b>'+esc(g.title)+'</b><span>'+esc(goalMeta(g))+'</span></span></label>'}).join('');
-  sheet(start?'집중 블록 시작':'블록 채우기',
-    (gs.length?'<fieldset class="f"><legend>무엇에 쓸까요</legend><div class="picks">'+opts+'<label class="pick etc"><input type="radio" name="bgoal" id="bg-none" value=""><span class="pk-main"><b>목표 밖의 일</b><span>아래에서 분류를 고르세요</span></span></label></div></fieldset>':'<p class="help">오늘의 목표를 고르면 블록을 목표에 연결할 수 있어요.</p><input type="hidden" name="bgoal" value="">')+
-    '<fieldset class="f"><legend>분류 (목표 밖의 일일 때)</legend>'+segRadio('bcat',[['prod','음악 작업'],['piano','피아노'],['job','알바'],['etc','기타']],'prod')+'</fieldset>'+
-    '<label class="f"><span>길이 (분)</span><input type="number" id="b-min" name="bmin" min="5" max="240" value="'+blockMin()+'"></label>'+
-    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span>'+(start?'<button type="button" class="btn" data-act="block-fill">이미 했어요, 바로 채우기</button><button class="btn primary">'+ic('play')+'타이머 시작</button>':'<button type="button" class="btn" data-act="block-start-from">타이머로 하기</button><button class="btn primary">바로 채우기</button>')+'</div>',
-    function(fd){(start?blockStart:blockFill)(fd)});
-}
-function blockArgs(fd){
-  var m=Math.round(+fd.get('bmin')||0);if(!(m>=5&&m<=240)){ferr('길이는 5~240분 사이로 입력하세요.');return null}
-  var gid=fd.get('bgoal')||'',d=dayRec(today()),g=gid&&d?find(d.goals,gid):null;
-  return {min:m,goal:g?g.id:'',cat:g?g.cat:(fd.get('bcat')||'prod'),title:g?g.title:''};
-}
-function blockFill(fd){var a=blockArgs(fd);if(!a)return;addBlock(a);closeSheet();render();toast('블록 하나를 채웠어요.')}
-function blockStart(fd){
-  var a=blockArgs(fd);if(!a)return;
-  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}catch(e){}
-  bt={start:Date.now(),min:a.min,goal:a.goal,cat:a.cat,title:a.title,date:today()};saveBt();closeSheet();render();
-}
-function addBlock(a){
-  var d=dayRec(today(),true);d.blocks.push({id:uid(),cat:a.cat,goal:a.goal,title:a.title,min:a.min});
-  if(S.settings.blockMin!==a.min&&a.min%5===0){} /* 기본 길이는 '목표 바꾸기'에서만 바꾼다 */
-  save();
-}
-function blockTick(){
-  if(!bt)return;
-  var left=btLeft(),r=$('#bt-read');
-  if(left<=0){
-    var a={min:bt.min,goal:bt.goal,cat:bt.cat,title:bt.title},sameDay=bt.date===today();
-    bt=null;saveBt();beep();
-    if(sameDay){addBlock(a);toast('집중 블록을 마쳤어요. 한 칸 채웠습니다.')}
-    if(ui.view==='today'&&$('#sheet').hidden)render();
-    return;
-  }
-  if(r)r.textContent=clock(left);
-}
-function blockGoalSheet(){
-  sheet('집중 블록 목표',
-    '<div class="row2"><label class="f"><span>하루 블록 수</span><input type="number" id="bg-n" name="n" min="1" max="8" value="'+blockGoal()+'"></label><label class="f"><span>블록 길이 (분)</span><input type="number" id="bg-m" name="m" min="5" max="240" step="5" value="'+blockMin()+'"></label></div>'+
-    '<p class="help">즉흥적으로 움직이는 날이 많다면 개수를 적게 잡는 편이 오래갑니다.</p><p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span><button class="btn primary">저장</button></div>',
-    function(fd){
-      var n=Math.round(+fd.get('n')),m=Math.round(+fd.get('m'));
-      if(!(n>=1&&n<=8))return ferr('블록 수는 1~8 사이로 입력하세요.');
-      if(!(m>=5&&m<=240))return ferr('길이는 5~240분 사이로 입력하세요.');
-      S.settings.blockGoal=n;S.settings.blockMin=m;save();closeSheet();render();toast('블록 목표를 바꿨어요.');
-    });
 }
 /* 되면 하기 */
 function maybeSheet(m){
@@ -1322,13 +1270,13 @@ function monthGrid(cursor,mini){
   return h+'</div>';
 }
 function vToday(){
-  var td=today(),it=itemsOn(td),d=dayRec(td),gs=d?d.goals:[],gd=gs.filter(function(g){return g.done}).length,nb=d?d.blocks.length:0;
+  var td=today(),it=itemsOn(td),d=dayRec(td),gs=d?d.goals:[],gd=gs.filter(function(g){return g.done}).length;
   var late=S.tasks.filter(function(t){return t.date<td&&t.status!=='done'}).sort(function(a,b){return a.date<b.date?-1:1});
   var ws=weekStart(td),strip='';
   for(var i=0;i<7;i++){var c=addD(ws,i);strip+='<button class="'+(c===td?'is-today':'')+'"'+wdStyle(pd(c).getDay())+' data-act="goto-day" data-date="'+c+'" aria-label="'+fmtDay(c)+'"><span class="wd">'+WD[pd(c).getDay()]+'</span><span class="dn">'+pd(c).getDate()+'</span>'+dotsFor(c)+'</button>'}
   var dls=S.projects.filter(function(p){return p.due&&p.progress<100}).sort(function(a,b){return a.due<b.due?-1:1}).slice(0,4);
   var secToday=0;S.pieces.forEach(function(p){p.logs.forEach(function(l){if(l.date===td)secToday+=l.sec||0})});
-  var sum=(gs.length?'목표 '+gs.length+'개 중 '+gd+'개 끝':'오늘의 목표를 아직 고르지 않았어요')+' · 집중 블록 '+nb+'/'+blockGoal()+(secToday?' · 오늘 연습 '+fmtDur(secToday):'');
+  var sum=(gs.length?'목표 '+gs.length+'개 중 '+gd+'개 끝':'오늘의 목표를 아직 고르지 않았어요')+(secToday?' · 오늘 연습 '+fmtDur(secToday):'');
   var fixed=it.tasks.slice().sort(function(x,y){return (x.time?0:1)-(y.time?0:1)});
   return (storageOK?'':'<div class="notice bad">이 브라우저에서 저장이 막혀 있어, 창을 닫으면 기록이 사라집니다. 백업에서 JSON으로 내보내 두세요.</div>')+
     (hasSample()?'<div class="notice"><span>지금 보이는 일정은 예시입니다. 지우고 내 일정으로 시작하세요.</span><button class="btn sm" data-act="clear-sample">예시 지우기</button></div>':'')+
@@ -1393,7 +1341,7 @@ function vStats(){
   S.pieces.forEach(function(p){p.logs.forEach(function(l){if(l.date>=ws&&l.date<=we)wsec+=l.sec||0;else if(l.date>=addD(ws,-7)&&l.date<ws)psec+=l.sec||0})});
   var wt=S.tasks.filter(function(t){return t.date>=ws&&t.date<=we}),wd=wt.filter(function(t){return t.status==='done'}).length;
   var act=S.projects.filter(function(p){return p.progress<100}),near=act.filter(function(p){return p.due}).sort(function(a,b){return a.due<b.due?-1:1})[0];
-  var wbl=S.days.filter(function(d){return d.id>=ws&&d.id<=we}).reduce(function(a,d){return a+d.blocks.length},0);
+  var wgs=S.days.filter(function(d){return d.id>=ws&&d.id<=we}).reduce(function(a,d){return a.concat(d.goals)},[]),wgd=wgs.filter(function(g){return g.done}).length;
   var tp=S.pieces.map(function(p){return {p:p,sec:pieceTotal(p)}}).sort(function(a,b){return b.sec-a.sec}),tmax=Math.max.apply(null,tp.map(function(x){return x.sec}).concat([1]));
   var D=statData();
   var rows=D.days.map(function(d,i){return '<tr><td>'+fmtShort(d)+' ('+WD[pd(d).getDay()]+')</td><td>'+D.prac[i]+'</td><td>'+D.dp[i]+'</td><td>'+D.dq[i]+'</td><td>'+D.dj[i]+'</td><td>'+D.de[i]+'</td></tr>'}).join('');
@@ -1402,7 +1350,7 @@ function vStats(){
       '<div class="tile"><span class="k">이번 주 연습 시간</span><span class="v">'+fmtDur(wsec)+'</span><span class="s">지난주 '+fmtDur(psec)+'</span></div>'+
       '<div class="tile"><span class="k">이번 주 완료한 일정</span><span class="v">'+wd+' / '+wt.length+'</span><span class="s">'+(wt.length?Math.round(wd/wt.length*100)+'% 완료':'이번 주 일정 없음')+'</span></div>'+
       '<div class="tile"><span class="k">진행 중인 프로젝트</span><span class="v">'+act.length+'</span><span class="s">'+(near?'가장 가까운 마감 '+dday(near.due):'마감 없음')+'</span></div>'+
-      '<div class="tile"><span class="k">이번 주 집중 블록</span><span class="v">'+wbl+'</span><span class="s">하루 목표 '+blockGoal()+'개</span></div>'+
+      '<div class="tile"><span class="k">이번 주 달성한 목표</span><span class="v">'+wgd+' / '+wgs.length+'</span><span class="s">'+(wgs.length?Math.round(wgd/wgs.length*100)+'% 달성':'이번 주 정한 목표 없음')+'</span></div>'+
     '</div>'+
     '<div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">'+
       '<section class="panel"><div class="ph"><h2>하루 연습 시간 (분)</h2></div><div class="chart" id="ch-prac"></div></section>'+
@@ -1636,13 +1584,6 @@ window.addEventListener('pagehide',metroStop);
 ACT['goal-pick']=function(b){goalPickSheet(b.dataset.date)};
 ACT['goal-toggle']=function(b){var d=dayRec(today());if(!d)return;var g=find(d.goals,b.dataset.id);if(!g)return;g.done=!g.done;save();render();
   var nb=document.querySelector('[data-act="goal-toggle"][data-id="'+g.id+'"]');if(nb)nb.focus();if(g.done&&d.goals.every(function(x){return x.done}))toast('오늘의 목표 3가지를 다 끝냈어요.')};
-ACT['block-open']=function(b){blockSheet(!!b.dataset.start||!bt)};
-ACT['block-fill']=function(){blockFill(new FormData($('#sheet-form')))};
-ACT['block-start-from']=function(){blockStart(new FormData($('#sheet-form')))};
-ACT['block-del']=function(b){withUndo('블록을 지웠어요.',function(){var d=dayRec(today());if(d)d.blocks=d.blocks.filter(function(x){return x.id!==b.dataset.id})})};
-ACT['block-finish']=function(){if(!bt)return;var a={min:Math.max(1,Math.round((Date.now()-bt.start)/60000)),goal:bt.goal,cat:bt.cat,title:bt.title},sd=bt.date===today();bt=null;saveBt();if(sd)addBlock(a);render();toast(sd?'블록 하나를 채웠어요 ('+a.min+'분).':'날짜가 바뀌어 기록하지 않았어요.')};
-ACT['block-cancel']=function(){bt=null;saveBt();render();toast('블록을 취소했어요.')};
-ACT['block-goal']=function(){blockGoalSheet()};
 ACT['maybe-new']=function(){maybeSheet(null)};
 ACT['maybe-edit']=function(b){var m=find(S.maybe,b.dataset.id);if(m)maybeSheet(m)};
 ACT['maybe-toggle']=function(b){var m=find(S.maybe,b.dataset.id);if(!m)return;m.done=!m.done;m.doneAt=m.done?today():'';save();render();var nb=document.querySelector('[data-act="maybe-toggle"][data-id="'+m.id+'"]');if(nb)nb.focus()};
