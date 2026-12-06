@@ -341,7 +341,8 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .mb-check::before{content:"";width:18px;height:18px;border-radius:5px;border:2px solid #5a5668;grid-area:1/1}
 .mb-check svg{grid-area:1/1;width:20px;height:20px;color:var(--ok)}
 .maybe li.done .mb-check::before{border-color:transparent}
-.mb-title{flex:1;min-width:0;padding:9px 0;overflow-wrap:anywhere}
+.mb-title{flex:1;min-width:0;padding:9px 0;overflow-wrap:anywhere;display:grid}
+.mb-meta{font-size:12px;color:var(--ink-2)}
 .maybe li.done .mb-title{color:var(--ink-3);text-decoration:line-through}
 .maybe .dot{margin-right:4px}
 .picks{display:grid;gap:6px}
@@ -1235,24 +1236,42 @@ function blocksPanel(td){
     row('작업 목표',w,'prod')+row('건반 연습',k,'piano')+
     '<p class="help" style="margin-top:10px">목표를 달성하면 칸을 눌러 색칠하세요. 빈 칸을 누르면 목표를 고를 수 있어요.</p></section>';
 }
+function mbMeta(m){
+  var r=m.ref||{},x;
+  if(r.type==='proj'&&(x=find(S.projects,r.id)))return '<span class="mb-meta">작업실'+(x.due?' · '+dday(x.due):'')+'</span>';
+  if(r.type==='task'&&(x=find(S.tasks,r.id)))return '<span class="mb-meta">작업 일정 · '+fmtShort(x.date)+'</span>';
+  return '';
+}
 function maybePanel(td){
   var list=S.maybe.filter(function(m){return !m.done||m.doneAt===td});
   return '<section class="panel"><div class="ph"><h2>되면 하기<span class="count">'+list.filter(function(m){return !m.done}).length+'</span></h2><button class="btn sm ghost" data-act="maybe-new">'+ic('plus')+'추가</button></div>'+
-    (list.length?'<ul class="maybe">'+list.map(function(m){return '<li class="'+(m.done?'done':'')+'"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i></li>'}).join('')+'</ul>':'<p class="empty">언젠가 할 일, 시간 날 때 할 일을 적어 두세요.</p>')+
+    (list.length?'<ul class="maybe">'+list.map(function(m){return '<li class="'+(m.done?'done':'')+'"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i></li>'}).join('')+'</ul>':'<p class="empty">언젠가 할 일, 시간 날 때 할 일을 적어 두세요.</p>')+
     '<p class="help" style="margin-top:8px">끝내지 못해도 내일로 그대로 넘어갑니다.</p></section>';
 }
 /* 되면 하기 */
 function maybeSheet(m){
   var isNew=!m;m=m||{title:'',cat:'prod'};
+  var has=function(type,id){return S.maybe.some(function(x){return !x.done&&x.ref&&x.ref.type===type&&x.ref.id===id})};
+  var projs=isNew?S.projects.filter(function(p){return p.progress<100&&!has('proj',p.id)}).sort(function(a,b){return (a.due||'9')<(b.due||'9')?-1:1}):[];
+  var tasks=isNew?S.tasks.filter(function(t){return t.cat==='prod'&&t.status!=='done'&&!has('task',t.id)}).sort(function(a,b){return a.date<b.date?-1:1}).slice(0,12):[];
+  var opt=function(type,id,title,meta,right){return '<label class="pick prod"><input type="checkbox" name="pick" id="mp-'+type+'-'+id+'" value="'+type+'|'+id+'"><span class="pk-main"><b>'+esc(title)+'</b>'+(meta?'<span>'+esc(meta)+'</span>':'')+'</span>'+(right||'')+'</label>'};
+  var from=(projs.length||tasks.length)?'<fieldset class="f"><legend class="pk-legend">작업 목록에서 가져오기</legend><div class="picks">'+
+      (projs.length?'<span class="pk-sub">작업실 프로젝트</span>'+projs.map(function(p){return opt('proj',p.id,p.name,(p.tags[0]?p.tags[0]+' · ':'')+'진행률 '+p.progress+'%',p.due?'<span class="mono" style="color:var(--ink-2)">'+dday(p.due)+'</span>':'')}).join(''):'')+
+      (tasks.length?'<span class="pk-sub">남은 작업 일정</span>'+tasks.map(function(t){return opt('task',t.id,t.title,fmtShort(t.date)+(t.time?' '+timeText(t):''))}).join(''):'')+
+    '</div></fieldset><p class="pk-sub" style="margin:0">또는 직접 적기</p>':'';
   sheet(isNew?'되면 하기 추가':'되면 하기 수정',
-    '<label class="f"><span>할 일</span><input type="text" id="mb-title" name="title" value="'+esc(m.title)+'" placeholder="예: 샘플 라이브러리 정리" autocomplete="off"></label>'+
+    from+
+    '<label class="f"><span>할 일'+(isNew&&from?' (선택)':'')+'</span><input type="text" id="mb-title" name="title" value="'+esc(m.title)+'" placeholder="예: 샘플 라이브러리 정리" autocomplete="off"></label>'+
     '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','피아노'],['job','알바'],['etc','기타']],m.cat)+'</fieldset>'+
-    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="maybe-del" data-id="'+m.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">저장</button></div>',
+    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="maybe-del" data-id="'+m.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">'+(isNew?'넣기':'저장')+'</button></div>',
     function(fd){
-      var t=(fd.get('title')||'').trim();if(!t)return ferr('할 일을 입력하세요.');
-      var o=isNew?{id:uid(),done:false,doneAt:''}:m;o.title=t;o.cat=fd.get('cat')||'prod';
-      if(isNew)S.maybe.push(o);
-      save();closeSheet();render();toast(isNew?'되면 하기에 넣었어요.':'저장했어요.');
+      var t=(fd.get('title')||'').trim(),picks=fd.getAll('pick'),n=0;
+      if(!isNew){if(!t)return ferr('할 일을 입력하세요.');m.title=t;m.cat=fd.get('cat')||'prod';save();closeSheet();render();toast('저장했어요.');return}
+      if(!t&&!picks.length)return ferr('작업 목록에서 고르거나 할 일을 직접 적어 주세요.');
+      picks.forEach(function(v){var k=v.indexOf('|'),type=v.slice(0,k),id=v.slice(k+1),src=type==='proj'?find(S.projects,id):find(S.tasks,id);if(!src)return;
+        S.maybe.push({id:uid(),title:src.name||src.title,cat:'prod',ref:{type:type,id:id},done:false,doneAt:''});n++});
+      if(t){S.maybe.push({id:uid(),title:t,cat:fd.get('cat')||'prod',done:false,doneAt:''});n++}
+      save();closeSheet();render();toast('되면 하기에 '+n+'개 넣었어요.');
     });
 }
 /* 기상 */
