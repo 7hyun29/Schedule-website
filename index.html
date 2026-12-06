@@ -345,6 +345,37 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .maybe li.done .mb-title{color:var(--ink-3);text-decoration:line-through}
 .maybe .dot{margin-right:4px}
 .picks{display:grid;gap:6px}
+.motto{display:grid;gap:10px;text-decoration:none;color:var(--ink)}
+.motto:hover{border-color:var(--ink-3)}
+.mt-h{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink-2)}
+.mt-h span:first-child{font-weight:600}
+.mt-row{display:grid;gap:1px;padding-left:12px;border-left:3px solid var(--prod)}
+.mt-row.piano{border-left-color:var(--piano)}
+.mt-k{font-size:12px;color:var(--ink-2)}
+.mt-row.prod .mt-k{color:var(--prod-ink)} .mt-row.piano .mt-k{color:var(--piano-ink)}
+.mt-t{font-size:18px;font-weight:700;line-height:1.4;letter-spacing:-.01em;overflow-wrap:anywhere}
+.mt-pr{display:grid;gap:1px;border-top:1px solid #2a2833;padding-top:10px;font-size:14px}
+.cp-seg{display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:420px;margin-bottom:16px}
+.cp-seg button{text-align:center;min-height:36px}
+.cp-wrap{display:grid;gap:16px;max-width:760px}
+.cp-motto{padding:20px 18px;border-radius:12px;background:var(--prod-wash);border:1px solid #5b52a8;display:grid;gap:6px}
+.cp-motto.piano{background:var(--piano-wash);border-color:#6b5321}
+.cp-motto p{font-size:24px;font-weight:700;line-height:1.35;letter-spacing:-.02em;overflow-wrap:anywhere}
+.cp-sec{display:grid;gap:14px}
+.cp-sec .ph{margin-bottom:0}
+.cp-f{display:grid;gap:4px}
+.cp-l{font-size:12px;color:var(--ink-2)}
+.cp-v{white-space:pre-wrap;overflow-wrap:anywhere}
+.cp-empty{border:1px dashed #5a5668;border-radius:8px;padding:9px 12px;color:var(--ink-3);font-size:14px;text-align:left}
+.cp-empty:hover{color:var(--ink);border-color:var(--ink-2)}
+.cp-pr{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cp-pr li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:var(--raised);border-radius:8px;overflow-wrap:anywhere}
+.cp-pr .mono{flex:none;white-space:nowrap;font-size:12px;font-weight:600;color:var(--ink-2);padding-top:2px}
+.cp-goals{display:grid;gap:6px}
+.cp-goal{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--raised);border-radius:8px;border-left:3px solid var(--prod);overflow-wrap:anywhere}
+.cp-goal.piano{border-left-color:var(--piano)}
+.cp-fs{display:grid;gap:10px;padding-top:4px}
+.cp-fs legend{font-weight:600;color:var(--ink)!important;font-size:14px!important;margin-bottom:4px}
 .g-group{display:grid;gap:8px;margin-top:4px}
 .g-group+.g-group{margin-top:14px}
 .g-gh{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -571,7 +602,7 @@ function ic(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+
 
 /* ---------- 상태 ---------- */
 var storageOK=true, S, ui={view:'today',calMode:'month',calCursor:today(),calSel:today(),filter:'all',openLogs:{}}, undoSnap=null, dl=null;
-function blank(){return{v:1,tasks:[],projects:[],pieces:[],series:[],days:[],maybe:[],settings:{focus:25,rest:5,wdColors:['','','','','','','']},timer:null}}
+function blank(){return{v:1,tasks:[],projects:[],pieces:[],series:[],days:[],maybe:[],compass:compassDefaults(),settings:{focus:25,rest:5,wdColors:['','','','','','','']},timer:null}}
 var SKIP_MAX=2000;
 function cleanId(x){return typeof x==='string'&&x?x:(typeof x==='number'&&isFinite(x)?String(x):'')}
 function uniqId(x,seen){var id=cleanId(x);if(!id||has(seen,id))id=uid();seen[id]=1;return id}
@@ -666,6 +697,7 @@ function normalize(o){
       b.maybe.push(m);
     });
     if(isObj(o.settings)){var bg=Math.round(+o.settings.blockGoal),bm=Math.round(+o.settings.blockMin);if(bg>=1&&bg<=8)b.settings.blockGoal=bg;if(bm>=5&&bm<=240)b.settings.blockMin=bm}
+    if(isObj(o.compass))['prod','piano'].forEach(function(k){var src=o.compass[k];if(!isObj(src))return;CP_FIELDS.forEach(function(f){if(typeof src[f[0]]==='string')b.compass[k][f[0]]=src[f[0]].slice(0,2000)})});
     if(isObj(o.timer))b.timer=o.timer;
   }catch(e){}
   return b;
@@ -1250,6 +1282,84 @@ function wakeStats(){
   return '<section class="panel"><div class="ph"><h2>최근 7일 기상 시각</h2><span class="help">점선 = 평균 '+minText(avg)+'</span></div><div class="chart">'+g+'</div>'+
     '<p class="help" style="margin-top:8px">'+pts.length+'일 기록 · 가장 이른 날과 늦은 날 차이 '+gapText(hi-lo)+'</p></section>';
 }
+/* ---------- 나의 기준 (좌우명 · 원칙 · 방향) ---------- */
+var CP_FIELDS=[
+  ['motto','좌우명','한 줄로 요약하면?',1],
+  ['values','가치관','무엇이 중요한가?',1],
+  ['belief','신념','무엇을 믿는가?',1],
+  ['principles','원칙','무엇을 지킬 것인가?',1],
+  ['purpose','목적','왜 하는가?',2],
+  ['mission','사명','어떤 역할을 할 것인가?',2],
+  ['direction','지향점','어느 쪽으로 가는가?',2],
+  ['vision','비전','어떤 모습이 될 것인가?',2],
+  ['ideal','이상','가장 완벽한 상태는?',2],
+  ['goal','목표','무엇을 달성할 것인가?',3],
+  ['strategy','전략','어떻게 이룰 것인가?',3]
+];
+var CP_SECTIONS=[[1,'1. 내면의 뿌리','판단과 선택의 기준'],[2,'2. 이유와 방향','나침반과 미래의 그림'],[3,'3. 도달점과 실행','구체적인 발걸음']];
+var CP_NAMES={prod:'음악 작업',piano:'피아노 연습'};
+function compassDefaults(){return{
+  prod:{motto:'완벽보다 완성, 오늘 한 마디라도 끝내자.',values:'잘 만든 한 곡이 많이 만든 열 곡보다 중요하다.',belief:'피드백을 반영할수록 곡은 반드시 좋아진다.',
+    principles:'마감 전날이 아니라 마감 이틀 전에 1차본을 낸다.\n받은 피드백은 그날 메모로 남긴다.\n스케치는 장면을 상상하며 이야기 순서대로 쓴다.',
+    purpose:'머릿속 장면과 이야기를 소리로 꺼내기 위해.',mission:'듣는 사람이 장면을 떠올릴 수 있는 음악을 만드는 사람.',direction:'스토리텔링이 있는 편곡과 작곡.',vision:'',ideal:'떠오른 장면이 그대로 음악이 되는 상태.',
+    goal:'',strategy:'하루에 작업 목표 3개만 고른다. 마감에서 거꾸로 이번 주 할 일을 정한다.'},
+  piano:{motto:'느리게 정확히, 매일 조금씩.',values:'빠르게 치는 것보다 정확하게 치는 것이 중요하다.',belief:'매일 하는 짧은 연습이 가끔 하는 긴 연습을 이긴다.',
+    principles:'템포를 올리기 전에 틀리지 않고 3번 친다.\n막히는 마디만 따로 떼어 연습한다.',
+    purpose:'작곡할 때 생각한 것을 손으로 바로 칠 수 있기 위해.',mission:'작업에 쓸 아이디어를 건반 위에서 자유롭게 시험할 수 있는 사람.',direction:'악보를 보고 바로 칠 수 있는 연주력.',vision:'',ideal:'생각과 손이 같은 속도로 움직이는 상태.',
+    goal:'',strategy:'하루에 건반 연습 3개만 고른다. 타이머로 짧게 끊어서 연습한다.'}
+}}
+function cpPrinciples(k){return String((S.compass[k]||{}).principles||'').split('\n').map(function(x){return x.trim()}).filter(Boolean)}
+function todayPrinciple(){
+  var all=[];['prod','piano'].forEach(function(k){cpPrinciples(k).forEach(function(t){all.push({k:k,t:t})})});
+  if(!all.length)return null;
+  var n=Math.floor(pd(today()).getTime()/864e5);return all[((n%all.length)+all.length)%all.length];
+}
+function mottoCard(){
+  var c=S.compass,pr=todayPrinciple(),rows=['prod','piano'].filter(function(k){return (c[k].motto||'').trim()});
+  if(!rows.length&&!pr)return '<a class="motto panel" href="#compass"><span class="mt-h"><span>나의 좌우명</span><span>정하러 가기 ›</span></span><span class="help">음악 작업과 피아노 연습의 좌우명을 적어 두면 여기에 늘 보입니다.</span></a>';
+  return '<a class="motto panel" href="#compass" aria-label="나의 기준 열기"><span class="mt-h"><span>나의 좌우명</span><span>나의 기준 ›</span></span>'+
+    rows.map(function(k){return '<span class="mt-row '+k+'"><span class="mt-k">'+CP_NAMES[k]+'</span><span class="mt-t">'+esc(c[k].motto)+'</span></span>'}).join('')+
+    (pr?'<span class="mt-pr"><span class="mt-k">오늘의 원칙 · '+CP_NAMES[pr.k]+'</span><span>'+esc(pr.t)+'</span></span>':'')+'</a>';
+}
+function cpGoals(k){
+  var td=today();
+  if(k==='prod'){
+    var ps=S.projects.filter(function(p){return p.progress<100&&p.due}).sort(function(a,b){return a.due<b.due?-1:1}).slice(0,4);
+    return ps.map(function(p){var hot=p.due<td||diffD(p.due,td)<=3;return '<div class="cp-goal prod"><span>'+esc(p.name)+'</span><span class="mono" style="color:'+(hot?'var(--alert)':'var(--ink-2)')+'">'+dday(p.due)+'</span></div>'}).join('');
+  }
+  return S.pieces.slice(0,4).map(function(p){return '<div class="cp-goal piano"><span>'+esc(p.title)+(p.section?' · '+esc(p.section):'')+'</span><span class="mono" style="color:var(--ink-2)">'+p.currentBpm+' BPM</span></div>'}).join('');
+}
+function vCompass(){
+  var k=ui.cpTab==='piano'?'piano':'prod',c=S.compass[k];
+  var field=function(f){
+    var v=String(c[f[0]]||'').trim(),label='<span class="cp-l">'+f[1]+' · '+f[2]+'</span>';
+    if(f[0]==='motto')return '';
+    if(f[0]==='principles'){var ps=cpPrinciples(k);return '<div class="cp-f">'+label+(ps.length?'<ol class="cp-pr">'+ps.map(function(t,i){return '<li><span class="mono">'+pad(i+1)+'</span><span>'+esc(t)+'</span></li>'}).join('')+'</ol>':'<button class="cp-empty" data-act="cp-edit">눌러서 원칙 적기</button>')+'</div>'}
+    if(f[0]==='goal'){var g=cpGoals(k);return '<div class="cp-f">'+label+(g?'<div class="cp-goals">'+g+'</div><span class="help">'+(k==='prod'?'작업실 마감에서':'피아노 연습곡에서')+' 자동으로 가져옵니다.</span>':'')+(v?'<p class="cp-v">'+esc(v)+'</p>':(g?'':'<button class="cp-empty" data-act="cp-edit">눌러서 목표 적기</button>'))+'</div>'}
+    return '<div class="cp-f">'+label+(v?'<p class="cp-v">'+esc(v)+'</p>':'<button class="cp-empty" data-act="cp-edit">눌러서 '+f[1]+' 적기</button>')+'</div>';
+  };
+  return '<div class="vh"><div><h1>나의 기준</h1><p>좌우명과 원칙은 오늘 화면 맨 위에 보입니다.</p></div><button class="btn primary" data-act="cp-edit">'+CP_NAMES[k]+' 수정</button></div>'+
+    '<div class="seg cp-seg" role="group" aria-label="분야"><button data-act="cp-tab" data-k="prod" aria-pressed="'+(k==='prod')+'">음악 작업</button><button data-act="cp-tab" data-k="piano" aria-pressed="'+(k==='piano')+'">피아노 연습</button></div>'+
+    '<div class="cp-wrap">'+
+    '<section class="cp-motto '+k+'"><span class="cp-l">좌우명 · 한 줄로 요약하면?</span>'+(String(c.motto||'').trim()?'<p>'+esc(c.motto)+'</p>':'<button class="cp-empty" data-act="cp-edit">눌러서 좌우명 적기</button>')+'</section>'+
+    CP_SECTIONS.map(function(s){return '<section class="panel cp-sec"><div class="ph"><h2>'+s[1]+'</h2><span class="help">'+s[2]+'</span></div>'+CP_FIELDS.filter(function(f){return f[3]===s[0]}).map(field).join('')+'</section>'}).join('')+
+    '<p class="help">전부 채우지 않아도 됩니다. 좌우명과 원칙만 있어도 오늘 화면에 보입니다.</p></div>';
+}
+function cpSheet(){
+  var k=ui.cpTab==='piano'?'piano':'prod',c=S.compass[k];
+  var inp=function(f){
+    var v=c[f[0]]||'',id='cp-'+f[0],tall=f[0]==='principles';
+    return '<label class="f"><span>'+f[1]+' · '+f[2]+(tall?' (한 줄에 하나씩)':'')+(f[0]==='goal'?(k==='prod'?' (작업실 마감은 자동으로 보입니다)':' (연습곡은 자동으로 보입니다)'):'')+'</span>'+
+      (f[0]==='motto'?'<input type="text" id="'+id+'" name="'+f[0]+'" value="'+esc(v)+'" autocomplete="off">':'<textarea id="'+id+'" name="'+f[0]+'" rows="'+(tall?4:2)+'" style="min-height:0">'+esc(v)+'</textarea>')+'</label>';
+  };
+  sheet(CP_NAMES[k]+' · 나의 기준 수정',
+    CP_SECTIONS.map(function(s){return '<fieldset class="f cp-fs"><legend>'+s[1]+'</legend>'+CP_FIELDS.filter(function(f){return f[3]===s[0]}).map(inp).join('')+'</fieldset>'}).join('')+
+    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><button type="button" class="btn ghost" data-act="cp-reset">초안으로 되돌리기</button><span class="sp"></span><button class="btn primary">저장</button></div>',
+    function(fd){
+      var o={};CP_FIELDS.forEach(function(f){var v=String(fd.get(f[0])||'');o[f[0]]=f[0]==='principles'?v.split('\n').map(function(x){return x.trim()}).filter(Boolean).join('\n'):v.trim()});
+      S.compass[k]=o;save();closeSheet();render();toast(CP_NAMES[k]+' 기준을 저장했어요.');
+    });
+}
 /* ---------- 화면 ---------- */
 function dotsFor(date){
   var it=itemsOn(date),h='',n=0;
@@ -1283,7 +1393,7 @@ function vToday(){
     '<div class="vh"><div><h1>'+fmtDay(td)+'</h1><p>'+sum+'</p></div><button class="btn primary" data-act="new-task">'+ic('plus')+'일정 추가</button></div>'+
     '<div class="strip">'+strip+'</div>'+
     '<div class="grid2"><div class="stack">'+
-      wakeCard(td)+goalsPanel(td)+blocksPanel(td)+maybePanel(td)+
+      mottoCard()+wakeCard(td)+goalsPanel(td)+blocksPanel(td)+maybePanel(td)+
       '<section class="panel"><div class="ph"><h2>고정 일정<span class="count">'+(fixed.length+it.dl.length)+'</span></h2><button class="btn sm ghost" data-act="new-task" data-date="'+td+'">'+ic('plus')+'추가</button></div>'+
         (fixed.length||it.dl.length?'<ul class="tasks">'+it.dl.map(dlRow).join('')+fixed.map(function(t){return taskRow(t)}).join('')+'</ul>':'<p class="empty">오늘은 정해진 일정이 없어요.</p>')+'</section>'+
       (late.length?'<section class="panel"><div class="ph"><h2>밀린 일정<span class="count">'+late.length+'</span></h2></div><ul class="tasks">'+late.map(function(t){return taskRow(t,true)}).join('')+'</ul></section>':'')+
@@ -1404,16 +1514,16 @@ function drawCharts(){
 }
 function render(){
   var links=VIEWS.map(function(v){return '<a href="#'+v[0]+'"'+(ui.view===v[0]?' aria-current="page"':'')+'>'}),
-      nav=VIEWS.map(function(v,i){return links[i]+v[1]+'</a>'}).join(''),
+      nav=VIEWS.map(function(v,i){return links[i]+v[1]+'</a>'}).join('')+'<a href="#compass"'+(ui.view==='compass'?' aria-current="page"':'')+'>나의 기준</a>',
       tabs=VIEWS.map(function(v,i){return links[i]+ic(v[0])+'<span>'+v[1]+'</span></a>'}).join('');
   $('#nav').innerHTML=nav;$('#tabs').innerHTML=tabs;
-  var f={today:vToday,calendar:vCalendar,studio:vStudio,piano:vPiano,stats:vStats}[ui.view];
+  var f={today:vToday,calendar:vCalendar,studio:vStudio,piano:vPiano,stats:vStats,compass:vCompass}[ui.view];
   $('#view').innerHTML=f();
   drawCharts();tickUI();
 }
 function route(){
   var h=(location.hash||'').replace('#','');
-  var nv=VIEWS.some(function(v){return v[0]===h})?h:'today';
+  var nv=h==='compass'||VIEWS.some(function(v){return v[0]===h})?h:'today';
   if(nv!=='piano')metroStop();
   var changed=nv!==ui.view;ui.view=nv;render();if(changed)window.scrollTo(0,0);
 }
@@ -1594,6 +1704,9 @@ ACT['wake-clear']=function(){closeSheet();withUndo('기상 기록을 지웠어�
 document.addEventListener('change',function(e){if(e.target&&e.target.name==='goal')goalCount()});
 document.addEventListener('input',function(e){if(e.target&&/^gp-new-/.test(e.target.id))goalCount()});
 
+ACT['cp-tab']=function(b){ui.cpTab=b.dataset.k;render()};
+ACT['cp-edit']=function(){cpSheet()};
+ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
@@ -1755,6 +1868,7 @@ function mergeStates(base,local,remote){
     return m;
   },{conf:conf,label:function(p){return '연습곡 “'+p.title+'”'}});
   out.days=mergeList(B.days,local.days||[],remote.days||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push(fmtShort(m.id)+' 오늘의 계획');return m},{conf:conf,label:function(d){return fmtShort(d.id)+' 오늘의 계획'}});
+  (function(){var c={hit:false};out.compass=mergeObj(isObj(B.compass)?B.compass:null,isObj(local.compass)?local.compass:compassDefaults(),isObj(remote.compass)?remote.compass:compassDefaults(),c);if(c.hit)conf.push('나의 기준')})();
   out.maybe=mergeList(B.maybe,local.maybe||[],remote.maybe||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push('되면 하기 “'+m.title+'”');return m},{conf:conf,label:function(m){return '되면 하기 “'+m.title+'”'}});
   /* 설정: 요일 색은 요일별로 따로 합친다 */
   var ls=local.settings||{},rs=remote.settings||{},bs=B.settings||null,sc={hit:false};
