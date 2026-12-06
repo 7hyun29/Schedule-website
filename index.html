@@ -181,14 +181,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .card-f .meta{color:var(--ink-3);font-size:13px}
 
 /* 메트로놈 */
-.metronome{margin-top:16px;border-color:#4a3c1c}
-.metro-controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
-.metro-controls .f{width:110px}
-.metro-controls .metro-accent{display:flex;align-items:center;gap:8px;min-height:44px}
-.metro-controls input[type=checkbox]{width:20px;height:20px;accent-color:var(--piano)}
-.metro-beats{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;min-height:16px}
-.metro-dot{width:16px;height:16px;border-radius:50%;background:var(--raised);border:1px solid var(--piano)}
-.metro-dot.on{background:var(--piano-ink);box-shadow:0 0 0 3px var(--piano-wash)}
 .repeat-options{display:grid;gap:10px}
 .tp{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.2fr) auto minmax(0,1fr);gap:8px;align-items:center}
 .tp i{width:1px;height:24px;background:var(--line)}
@@ -1026,70 +1018,9 @@ function pieceCard(p){
 }
 
 /* ---------- 메트로놈 ---------- */
-var metro={on:false,context:null,interval:null,next:0,beat:0,nodes:[],lights:[],token:0};
+/* 메트로놈은 삭제됨. 예전 저장 데이터의 설정 값만 그대로 읽어 둔다. */
 function metroNumber(value,min,max,fallback){var n=Number(value);return Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):fallback}
-function metroSettings(){return S.settings.metronome||{bpm:80,beats:4,accent:true}}
-function metroPanel(){
-  var m=metroSettings();
-  return '<section class="panel metronome" aria-labelledby="metro-title"><div class="ph"><h2 id="metro-title">메트로놈</h2><span id="metro-status" role="status">'+(metro.on?'재생 중':'정지')+'</span></div>'+
-    '<div class="metro-controls"><label class="f"><span>BPM</span><input id="metro-bpm" type="number" min="20" max="300" step="1" value="'+m.bpm+'" data-change="metro-bpm"></label>'+
-    '<label class="f"><span>한 마디의 박 수</span><select id="metro-beats" data-change="metro-beats">'+Array.from({length:12},function(_,i){var n=i+1;return '<option value="'+n+'"'+(n===m.beats?' selected':'')+'>'+n+'박</option>'}).join('')+'</select></label>'+
-    '<label class="metro-accent"><input id="metro-accent" type="checkbox" data-change="metro-accent"'+(m.accent?' checked':'')+'>첫 박 강조</label>'+
-    '<button class="btn piano" id="metro-toggle" data-act="metro-toggle" aria-pressed="'+metro.on+'">'+(metro.on?'메트로놈 정지':'메트로놈 시작')+'</button></div>'+
-    '<div class="metro-beats" id="metro-lights" aria-hidden="true">'+Array.from({length:m.beats},function(){return '<span class="metro-dot"></span>'}).join('')+'</div>'+
-    '<p class="help">20–300 BPM · 스톱워치·포모도로와 함께 사용할 수 있습니다. 다른 화면으로 이동하거나 앱이 배경으로 가면 멈춥니다.</p></section>';
-}
-function metroUI(){
-  var b=$('#metro-toggle'),s=$('#metro-status');
-  if(b){b.textContent=metro.on?'메트로놈 정지':'메트로놈 시작';b.setAttribute('aria-pressed',String(metro.on))}
-  if(s)s.textContent=metro.on?'재생 중':'정지';
-  if(!metro.on)document.querySelectorAll('.metro-dot').forEach(function(d){d.classList.remove('on')});
-}
-function metroStop(){
-  metro.token++;metro.on=false;clearInterval(metro.interval);metro.interval=null;
-  metro.lights.forEach(clearTimeout);metro.lights=[];
-  metro.nodes.forEach(function(o){try{o.stop();o.disconnect()}catch(e){}});metro.nodes=[];
-  metroUI();
-}
-function metroSchedule(){
-  if(!metro.on||!metro.context)return;
-  var ctx=metro.context,m=metroSettings();
-  if(ctx.state!=='running'){metroStop();return}
-  if(metro.next<ctx.currentTime)metro.next=ctx.currentTime+.02;
-  while(metro.next<ctx.currentTime+.1){
-    var at=metro.next,beat=metro.beat,o=ctx.createOscillator(),g=ctx.createGain();
-    o.frequency.value=m.accent&&beat===0?1600:1000;
-    g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.18,at+.003);g.gain.exponentialRampToValueAtTime(.0001,at+.045);
-    o.connect(g);g.connect(ctx.destination);metro.nodes.push(o);
-    o.onended=function(){this.disconnect();this._gain.disconnect();var i=metro.nodes.indexOf(this);if(i>=0)metro.nodes.splice(i,1)};
-    o._gain=g;o.start(at);o.stop(at+.05);
-    (function(index,time){var id=setTimeout(function(){var i=metro.lights.indexOf(id);if(i>=0)metro.lights.splice(i,1);if(!metro.on)return;
-      document.querySelectorAll('.metro-dot').forEach(function(d,j){d.classList.toggle('on',j===index)});
-    },Math.max(0,(time-ctx.currentTime)*1000));metro.lights.push(id)})(beat,at);
-    metro.beat=(beat+1)%m.beats;metro.next+=60/m.bpm;
-  }
-}
-async function metroStart(){
-  var token=++metro.token;
-  try{
-    var Audio=window.AudioContext||window.webkitAudioContext;
-    if(!Audio)throw new Error('unsupported');
-    if(!metro.context||metro.context.state==='closed')metro.context=new Audio();
-    await metro.context.resume();
-    if(token!==metro.token||document.hidden||ui.view!=='piano')return;
-    if(metro.context.state!=='running')throw new Error('suspended');
-    metro.on=true;metro.beat=0;metro.next=metro.context.currentTime+.03;
-    metroSchedule();metro.interval=setInterval(metroSchedule,25);metroUI();
-  }catch(e){if(token===metro.token){metroStop();toast('소리를 재생할 수 없습니다. 브라우저 소리 권한을 확인하고 다시 눌러 주세요.')}}
-}
-function metroChange(el,field){
-  var m=Object.assign({},metroSettings()),value=el.value;
-  if(field!=='accent'&&(!value.trim()||!Number.isFinite(Number(value)))){el.value=m[field];toast('숫자를 입력하세요.');return}
-  m[field]=field==='accent'?el.checked:metroNumber(value,field==='bpm'?20:1,field==='bpm'?300:12,m[field]);
-  var running=metro.on;metroStop();S.settings.metronome=m;save();render();
-  var input=$('#metro-'+field);if(input)input.focus();
-  if(running)metroStart();
-}
+function metroStop(){}
 
 /* ---------- 타이머 ---------- */
 var audio=null;
@@ -1410,7 +1341,7 @@ function vStudio(){
 }
 function vPiano(){
   return '<div class="vh"><div><h1>피아노</h1><p>곡별 템포, 집중 구간, 연습 시간과 일지</p></div><button class="btn piano" data-act="new-piece">'+ic('plus')+'연습곡 추가</button></div>'+
-    timerPanel()+metroPanel()+
+    timerPanel()+
     '<div class="cards" style="margin-top:16px">'+S.pieces.map(pieceCard).join('')+'</div>'+
     (S.pieces.length?'':'<p class="empty">연습곡을 추가하면 템포와 일지를 기록할 수 있습니다.</p>');
 }
@@ -1547,7 +1478,6 @@ function exportCopy(){
 
 /* ---------- 이벤트 ---------- */
 var ACT={
-  'metro-toggle':function(){if(metro.on)metroStop();else metroStart()},
   'undo':function(){
     if(undoPatch){var f=undoPatch,r;undoPatch=null;r=f()||{};save();render();toast(r.msg||'되돌렸습니다.',false,r.msg?5000:0);return}
     if(undoSnap){var snap=undoSnap;undoSnap=null;S=normalize(JSON.parse(snap));save();render();toast('되돌렸습니다.');return}
@@ -1655,9 +1585,6 @@ document.addEventListener('change',function(e){
     if(rd&&!rd.dataset.touched&&isDate(el.value)){var wd=pd(el.value).getDay();rd.querySelectorAll('input').forEach(function(c){c.checked=+c.value===wd})}
     return;
   }
-  if(d.change==='metro-bpm'){metroChange(el,'bpm');return}
-  if(d.change==='metro-beats'){metroChange(el,'beats');return}
-  if(d.change==='metro-accent'){metroChange(el,'accent');return}
   if(d.range){save();render();var n=$('#rg-'+d.range);if(n)n.focus();return}
   if(d.change==='t-piece'){var t=T();if(t.running||tPracticed()>=1000){el.value=t.pieceId;return toast('지금 연습을 먼저 기록하거나 초기화하세요.')}t.pieceId=el.value;save()}
   if(d.change==='t-focus'){S.settings.focus=Math.max(1,Math.min(120,Math.round(+el.value)||25));save();render()}
