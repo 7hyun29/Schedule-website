@@ -344,6 +344,15 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .maybe li.done .mb-title{color:var(--ink-3);text-decoration:line-through}
 .maybe .dot{margin-right:4px}
 .picks{display:grid;gap:6px}
+.g-group{display:grid;gap:8px;margin-top:4px}
+.g-group+.g-group{margin-top:14px}
+.g-gh{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--ink-2)}
+.g-gh .mono{font-weight:400;font-size:12px}
+.pk-legend{display:flex;justify-content:space-between;width:100%;font-size:15px!important;font-weight:600;color:var(--ink)!important;margin-bottom:4px}
+.pk-legend .mono{font-size:13px;font-weight:400;color:var(--ink-2)}
+.pk-sub{font-size:12px;color:var(--ink-2);margin-top:4px}
+fieldset.f .picks+input{margin-top:6px}
+.tmr-list .tmr-sub{font-size:12px;font-weight:600;color:var(--ink-3);margin-top:4px}
 .tmr{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:6px}
 .tmr-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tmr-h span{font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -1109,20 +1118,79 @@ function wakeCard(td){
   else sub='며칠 쌓이면 평균과 비교해 드려요';
   return '<section class="wake panel">'+ic('today')+'<div class="wk-main"><b>오늘 <span class="mono">'+w+'</span> 기상</b><span>'+sub+'</span></div><div class="wk-btns"><button class="btn sm ghost" data-act="wake-edit">수정</button></div></section>';
 }
+var GOAL_MAX=3;
+function isPianoGoal(g){return g.cat==='piano'}
 function goalsPanel(td){
-  var d=dayRec(td),gs=d?d.goals:[],done=gs.filter(function(g){return g.done}).length;
-  var rows=gs.map(function(g){
+  var d=dayRec(td),gs=d?d.goals:[],work=gs.filter(function(g){return !isPianoGoal(g)}),keys=gs.filter(isPianoGoal),done=gs.filter(function(g){return g.done}).length;
+  var row=function(g){
     return '<li class="goal '+g.cat+(g.done?' done':'')+'"><button class="g-check" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+' '+(g.done?'완료 취소':'완료로 표시')+'">'+(g.done?ic('done'):ic('todo'))+'</button>'+
       '<div class="g-main"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+'</span></div></li>';
-  }).join('');
-  return '<section class="panel"><div class="ph"><h2>오늘의 목표 3가지</h2><button class="btn sm ghost" data-act="goal-pick">'+(gs.length?'바꾸기':'고르기')+'</button></div>'+
-    (gs.length?'<ul class="goals">'+rows+'</ul><p class="help" style="margin-top:10px">'+(done>=gs.length?'오늘 목표를 다 끝냈어요. 나머지는 여유롭게.':gs.length+'개를 끝내면 오늘은 성공입니다.')+'</p>'
-      :'<p class="empty">일어나서 오늘 꼭 할 일을 3개만 골라 보세요. 작업실 마감이 가까운 순서로 보여 드립니다.</p><button class="btn primary" data-act="goal-pick">'+ic('plus')+'목표 고르기</button>')+tomorrowGoals(td)+'</section>';
+  };
+  var group=function(name,list,empty){
+    var n=list.filter(function(g){return g.done}).length;
+    return '<div class="g-group"><div class="g-gh"><span>'+name+'</span><span class="mono">완료 '+n+' / '+list.length+'</span></div>'+
+      (list.length?'<ul class="goals">'+list.map(row).join('')+'</ul>':'<p class="help">'+empty+'</p>')+'</div>';
+  };
+  return '<section class="panel"><div class="ph"><h2>오늘의 목표</h2><button class="btn sm ghost" data-act="goal-pick">'+(gs.length?'바꾸기':'고르기')+'</button></div>'+
+    (gs.length?group('작업 목표',work,'고르기에서 작업실 마감이나 할 일을 골라 보세요.')+group('건반 연습',keys,'고르기에서 연습곡을 골라 보세요.')+
+      '<p class="help" style="margin-top:10px">'+(done>=gs.length?'오늘 목표를 다 끝냈어요. 나머지는 여유롭게.':'작업 '+GOAL_MAX+'개, 건반 '+GOAL_MAX+'개까지 고를 수 있어요.')+'</p>'
+      :'<p class="empty">일어나서 작업 목표 3개, 건반 연습 3개까지 골라 보세요. 작업실 마감이 가까운 순서로 보여 드립니다.</p><button class="btn primary" data-act="goal-pick">'+ic('plus')+'목표 고르기</button>')+tomorrowGoals(td)+'</section>';
 }
 function tomorrowGoals(td){
-  var tm=addD(td,1),d=dayRec(tm),gs=d?d.goals:[];
+  var tm=addD(td,1),d=dayRec(tm),gs=d?d.goals:[],w=gs.filter(function(g){return !isPianoGoal(g)}),k=gs.filter(isPianoGoal);
+  var li=function(g){return '<li><i class="dot '+g.cat+'" aria-hidden="true"></i>'+esc(g.title)+'</li>'};
   return '<div class="tmr"><div class="tmr-h"><span>내일 목표</span><button class="btn sm ghost" data-act="goal-pick" data-date="'+tm+'">'+(gs.length?'바꾸기':ic('plus')+'미리 정하기')+'</button></div>'+
-    (gs.length?'<ul class="tmr-list">'+gs.map(function(g){return '<li><i class="dot '+g.cat+'" aria-hidden="true"></i>'+esc(g.title)+'</li>'}).join('')+'</ul>':'<p class="help">자기 전에 정해 두면 내일 오늘 화면에 바로 올라옵니다.</p>')+'</div>';
+    (gs.length?'<ul class="tmr-list">'+(w.length?'<li class="tmr-sub">작업 목표</li>'+w.map(li).join(''):'')+(k.length?'<li class="tmr-sub">건반 연습</li>'+k.map(li).join(''):'')+'</ul>':'<p class="help">자기 전에 정해 두면 내일 오늘 화면에 바로 올라옵니다.</p>')+'</div>';
+}
+/* 목표 고르기: 작업 3개, 건반 3개 */
+function goalPickSheet(date){
+  var td=isDate(date)?date:today(),isT=td===today(),d=dayRec(td),cur=d?d.goals:[],on=function(type,id){return cur.some(function(g){return g.ref&&g.ref.type===type&&g.ref.id===id})};
+  var projs=S.projects.filter(function(p){return p.progress<100}).sort(function(a,b){return (a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:0});
+  var mb=S.maybe.filter(function(m){return !m.done});
+  var customs=cur.filter(function(g){return !g.ref||g.ref.type==='custom'});
+  var opt=function(grp,type,id,cat,title,meta,right){return '<label class="pick '+cat+'"><input type="checkbox" name="goal" data-grp="'+grp+'" id="gp-'+type+'-'+id+'" value="'+type+'|'+id+'"'+(on(type,id)?' checked':'')+'><span class="pk-main"><b>'+esc(title)+'</b>'+(meta?'<span>'+esc(meta)+'</span>':'')+'</span>'+(right||'')+'</label>'};
+  var sub=function(label,html){return html?'<span class="pk-sub">'+label+'</span>'+html:''};
+  var workHtml=
+    sub('작업실 마감',projs.map(function(p){var late=p.due&&p.due<td;return opt('w','proj',p.id,'prod',p.name,'진행률 '+p.progress+'%',p.due?'<span class="mono" style="'+(late||diffD(p.due,td)<=3?'color:var(--alert)':'color:var(--ink-2)')+'">'+dday(p.due)+'</span>':'')}).join(''))+
+    sub('되면 하기',mb.filter(function(m){return m.cat!=='piano'}).map(function(m){return opt('w','maybe',m.id,m.cat,m.title,CAT[m.cat])}).join(''))+
+    sub('직접 적은 목표',customs.filter(function(g){return !isPianoGoal(g)}).map(function(g){return opt('w','custom',g.id,g.cat,g.title,CAT[g.cat])}).join(''));
+  var keyHtml=
+    sub('연습곡',S.pieces.map(function(p){return opt('k','piece',p.id,'piano',p.title,(p.section?p.section+' · ':'')+p.currentBpm+' BPM')}).join(''))+
+    sub('되면 하기',mb.filter(function(m){return m.cat==='piano'}).map(function(m){return opt('k','maybe',m.id,'piano',m.title,CAT.piano)}).join(''))+
+    sub('직접 적은 목표',customs.filter(isPianoGoal).map(function(g){return opt('k','custom',g.id,'piano',g.title,CAT.piano)}).join(''));
+  sheet((isT?'오늘':(diffD(td,today())===1?'내일':fmtDay(td)))+'의 목표 고르기',
+    (isT?'':'<p class="help">'+fmtDay(td)+'에 오늘 화면으로 그대로 올라옵니다.</p>')+
+    '<fieldset class="f"><legend class="pk-legend">작업 목표 <span id="gp-count-w" class="mono"></span></legend><div class="picks">'+workHtml+'</div>'+
+      '<input type="text" id="gp-new-w" name="newWork" placeholder="작업 목표 직접 적기 (예: 보컬 가이드 녹음)" autocomplete="off" aria-label="작업 목표 직접 적기"></fieldset>'+
+    '<fieldset class="f"><legend class="pk-legend">건반 연습 <span id="gp-count-k" class="mono"></span></legend><div class="picks">'+keyHtml+'</div>'+
+      '<input type="text" id="gp-new-k" name="newKey" placeholder="건반 연습 직접 적기 (예: 스케일 C~G장조)" autocomplete="off" aria-label="건반 연습 직접 적기"></fieldset>'+
+    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span><button class="btn primary">'+(isT?'이 목표로 시작':'이 목표로 정해 두기')+'</button></div>',
+    function(fd){
+      var c=goalCount();
+      if(c.w>GOAL_MAX)return ferr('작업 목표는 '+GOAL_MAX+'개까지예요. 하나를 빼 주세요.');
+      if(c.k>GOAL_MAX)return ferr('건반 연습은 '+GOAL_MAX+'개까지예요. 하나를 빼 주세요.');
+      if(!c.w&&!c.k)return ferr('목표를 하나 이상 고르거나 직접 적어 주세요.');
+      var dd=dayRec(td,true),old=dd.goals,goals=[];
+      fd.getAll('goal').forEach(function(v){
+        var k=v.indexOf('|'),type=v.slice(0,k),id=v.slice(k+1),prev=null,g;
+        old.forEach(function(x){if(x.ref&&x.ref.type===type&&x.ref.id===id)prev=x});
+        if(type==='custom'){g=prev||find(old,id);if(g)goals.push(g);return}
+        var src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.maybe,id);if(!src)return;
+        goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false});
+      });
+      [['newWork','prod'],['newKey','piano']].forEach(function(x){var t=(fd.get(x[0])||'').trim();if(t){var gid=uid();goals.push({id:gid,title:t,cat:x[1],ref:{type:'custom',id:gid},done:false})}});
+      goals.sort(function(a,b){return (isPianoGoal(a)?1:0)-(isPianoGoal(b)?1:0)});
+      dd.goals=goals;save();closeSheet();render();toast(isT?'오늘의 목표를 정했어요.':'내일 목표를 정해 뒀어요.');
+    });
+  goalCount();
+}
+function goalCount(){
+  var r={w:0,k:0};
+  ['w','k'].forEach(function(g){
+    r[g]=document.querySelectorAll('#sheet-form input[name="goal"][data-grp="'+g+'"]:checked').length+((($('#gp-new-'+g)||{}).value||'').trim()?1:0);
+    var el=$('#gp-count-'+g);if(el){el.textContent=r[g]+' / '+GOAL_MAX;el.style.color=r[g]>GOAL_MAX?'var(--alert)':''}
+  });
+  return r;
 }
 function btLeft(){return bt?bt.min*60000-(Date.now()-bt.start):0}
 function blocksPanel(td){
@@ -1142,45 +1210,6 @@ function maybePanel(td){
   return '<section class="panel"><div class="ph"><h2>되면 하기<span class="count">'+list.filter(function(m){return !m.done}).length+'</span></h2><button class="btn sm ghost" data-act="maybe-new">'+ic('plus')+'추가</button></div>'+
     (list.length?'<ul class="maybe">'+list.map(function(m){return '<li class="'+(m.done?'done':'')+'"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i></li>'}).join('')+'</ul>':'<p class="empty">언젠가 할 일, 시간 날 때 할 일을 적어 두세요.</p>')+
     '<p class="help" style="margin-top:8px">끝내지 못해도 내일로 그대로 넘어갑니다.</p></section>';
-}
-/* 목표 고르기 */
-function goalPickSheet(date){
-  var td=isDate(date)?date:today(),isT=td===today(),d=dayRec(td),cur=d?d.goals:[],on=function(type,id){return cur.some(function(g){return g.ref&&g.ref.type===type&&g.ref.id===id})};
-  var projs=S.projects.filter(function(p){return p.progress<100}).sort(function(a,b){return (a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:0});
-  var mb=S.maybe.filter(function(m){return !m.done});
-  var opt=function(type,id,cat,title,meta,right){return '<label class="pick '+cat+'"><input type="checkbox" name="goal" id="gp-'+type+'-'+id+'" value="'+type+'|'+id+'"'+(on(type,id)?' checked':'')+'><span class="pk-main"><b>'+esc(title)+'</b>'+(meta?'<span>'+esc(meta)+'</span>':'')+'</span>'+(right||'')+'</label>'};
-  var customs=cur.filter(function(g){return !g.ref||g.ref.type==='custom'});
-  sheet(isT?'오늘의 목표 3가지 고르기':(diffD(td,today())===1?'내일':fmtDay(td))+' 목표 3가지 고르기',
-    (isT?'':'<p class="help">'+fmtDay(td)+'에 오늘 화면으로 그대로 올라옵니다.</p>')+'<p class="help" id="gp-count">최대 3개까지 고를 수 있어요.</p>'+
-    (projs.length?'<fieldset class="f"><legend>작업실 마감</legend><div class="picks">'+projs.map(function(p){var late=p.due&&p.due<td;return opt('proj',p.id,'prod',p.name,'진행률 '+p.progress+'%',p.due?'<span class="mono" style="'+(late||diffD(p.due,td)<=3?'color:var(--alert)':'color:var(--ink-2)')+'">'+dday(p.due)+'</span>':'')}).join('')+'</div></fieldset>':'')+
-    (S.pieces.length?'<fieldset class="f"><legend>피아노 연습곡</legend><div class="picks">'+S.pieces.map(function(p){return opt('piece',p.id,'piano',p.title,(p.section?p.section+' · ':'')+p.currentBpm+' BPM')}).join('')+'</div></fieldset>':'')+
-    (mb.length?'<fieldset class="f"><legend>되면 하기</legend><div class="picks">'+mb.map(function(m){return opt('maybe',m.id,m.cat,m.title,CAT[m.cat])}).join('')+'</div></fieldset>':'')+
-    (customs.length?'<fieldset class="f"><legend>직접 적은 목표</legend><div class="picks">'+customs.map(function(g){return opt('custom',g.id,g.cat,g.title,CAT[g.cat])}).join('')+'</div></fieldset>':'')+
-    '<label class="f"><span>직접 적기 (선택)</span><input type="text" id="gp-new" name="newTitle" placeholder="예: 보컬 가이드 녹음" autocomplete="off"></label>'+
-    '<fieldset class="f"><legend>직접 적은 목표의 분류</legend>'+segRadio('newCat',[['prod','음악 작업'],['piano','피아노'],['job','알바'],['etc','기타']],'prod')+'</fieldset>'+
-    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span><button class="btn primary">'+(isT?'이 목표로 시작':'이 목표로 정해 두기')+'</button></div>',
-    function(fd){
-      var picked=fd.getAll('goal'),nt=(fd.get('newTitle')||'').trim();
-      if(picked.length+(nt?1:0)>3)return ferr('목표는 3개까지예요. 하나를 빼 주세요.');
-      if(!picked.length&&!nt)return ferr('목표를 하나 이상 고르거나 직접 적어 주세요.');
-      var dd=dayRec(td,true),old=dd.goals,goals=[];
-      picked.forEach(function(v){
-        var k=v.indexOf('|'),type=v.slice(0,k),id=v.slice(k+1),prev=null,g;
-        old.forEach(function(x){if(x.ref&&x.ref.type===type&&x.ref.id===id)prev=x});
-        if(type==='custom'){g=prev||find(old,id);if(g)goals.push(g);return}
-        var src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.maybe,id);if(!src)return;
-        goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false});
-      });
-      if(nt){var gid=uid();goals.push({id:gid,title:nt,cat:fd.get('newCat')||'prod',ref:{type:'custom',id:gid},done:false})}
-      dd.goals=goals;save();closeSheet();render();toast(isT?'오늘의 목표를 정했어요.':'내일 목표를 정해 뒀어요.');
-    });
-  goalCount();
-}
-function goalCount(){
-  var el=$('#gp-count');if(!el)return;
-  var n=document.querySelectorAll('#sheet-form input[name="goal"]:checked').length+((($('#gp-new')||{}).value||'').trim()?1:0);
-  el.textContent=n>3?n+'개 골랐어요. 3개까지만 고를 수 있어요.':n+'개 골랐어요'+(n<3?', '+(3-n)+'개 더 고를 수 있어요.':'.');
-  el.style.color=n>3?'var(--alert)':'';
 }
 /* 집중 블록 기록 */
 function blockSheet(start){
@@ -1299,7 +1328,7 @@ function vToday(){
   for(var i=0;i<7;i++){var c=addD(ws,i);strip+='<button class="'+(c===td?'is-today':'')+'"'+wdStyle(pd(c).getDay())+' data-act="goto-day" data-date="'+c+'" aria-label="'+fmtDay(c)+'"><span class="wd">'+WD[pd(c).getDay()]+'</span><span class="dn">'+pd(c).getDate()+'</span>'+dotsFor(c)+'</button>'}
   var dls=S.projects.filter(function(p){return p.due&&p.progress<100}).sort(function(a,b){return a.due<b.due?-1:1}).slice(0,4);
   var secToday=0;S.pieces.forEach(function(p){p.logs.forEach(function(l){if(l.date===td)secToday+=l.sec||0})});
-  var sum=(gs.length?'목표 '+gs.length+'가지 중 '+gd+'개 끝':'오늘의 목표를 아직 고르지 않았어요')+' · 집중 블록 '+nb+'/'+blockGoal()+(secToday?' · 오늘 연습 '+fmtDur(secToday):'');
+  var sum=(gs.length?'목표 '+gs.length+'개 중 '+gd+'개 끝':'오늘의 목표를 아직 고르지 않았어요')+' · 집중 블록 '+nb+'/'+blockGoal()+(secToday?' · 오늘 연습 '+fmtDur(secToday):'');
   var fixed=it.tasks.slice().sort(function(x,y){return (x.time?0:1)-(y.time?0:1)});
   return (storageOK?'':'<div class="notice bad">이 브라우저에서 저장이 막혀 있어, 창을 닫으면 기록이 사라집니다. 백업에서 JSON으로 내보내 두세요.</div>')+
     (hasSample()?'<div class="notice"><span>지금 보이는 일정은 예시입니다. 지우고 내 일정으로 시작하세요.</span><button class="btn sm" data-act="clear-sample">예시 지우기</button></div>':'')+
@@ -1622,7 +1651,7 @@ ACT['wake-now']=function(){var n=new Date();dayRec(today(),true).wake=pad(n.getH
 ACT['wake-edit']=function(){wakeSheet()};
 ACT['wake-clear']=function(){closeSheet();withUndo('기상 기록을 지웠어요.',function(){var d=dayRec(today());if(d)d.wake=''})};
 document.addEventListener('change',function(e){if(e.target&&e.target.name==='goal')goalCount()});
-document.addEventListener('input',function(e){if(e.target&&e.target.id==='gp-new')goalCount()});
+document.addEventListener('input',function(e){if(e.target&&/^gp-new-/.test(e.target.id))goalCount()});
 
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
