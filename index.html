@@ -720,6 +720,14 @@ function normalize(o){
       b.maybe.push(m);
     });
     if(isObj(o.settings)){var bg=Math.round(+o.settings.blockGoal),bm=Math.round(+o.settings.blockMin);if(bg>=1&&bg<=8)b.settings.blockGoal=bg;if(bm>=5&&bm<=240)b.settings.blockMin=bm}
+    /* 예전에 목표·되면 하기에 따로 적은 세부 목표를 연결된 프로젝트·연습곡으로 옮긴다 (한 번만, 같은 문장은 합침) */
+    (function(){
+      var src=function(r){var m,x;if(!isObj(r))return null;if(r.type==='maybe'&&(m=find(b.maybe,r.id)))r=m.ref;if(!isObj(r))return null;
+        if(r.type==='proj')return find(b.projects,r.id);if(r.type==='piece')return find(b.pieces,r.id);return null};
+      var move=function(o){if(!o.subs||!o.subs.length)return;var t=src(o.ref);if(!t)return;if(!Array.isArray(t.subs))t.subs=[];
+        o.subs.forEach(function(x){if(!t.subs.some(function(y){return y.text===x.text}))t.subs.push({id:uid(),text:x.text,done:x.done})});o.subs=[]};
+      b.maybe.forEach(move);b.days.forEach(function(d){d.goals.forEach(move)});
+    })();
     if(isObj(o.compass))['prod','piano'].forEach(function(k){var src=o.compass[k];if(!isObj(src))return;CP_FIELDS.forEach(function(f){if(typeof src[f[0]]==='string')b.compass[k][f[0]]=src[f[0]].slice(0,2000)})});
     if(isObj(o.timer))b.timer=o.timer;
   }catch(e){}
