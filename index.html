@@ -417,6 +417,8 @@ button.g-main:hover{background:rgba(255,255,255,.04)}
 .sub-ro{font-size:13px;color:var(--ink-3);padding:1px 0 1px 20px;position:relative}
 .sub-ro::before{content:"";position:absolute;left:8px;top:.75em;width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
 .tmr-list .subs{margin:0 0 2px 0}
+.proj-subs{display:grid;gap:4px}
+.proj-subs .subs,.proj-subs .sub-add{margin-left:0}
 .pick{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--raised);border:1px solid var(--line);border-radius:9px;cursor:pointer}
 .pick input{width:20px;height:20px;margin:0;accent-color:var(--prod);flex:none}
 .pick.piano input{accent-color:var(--piano)} .pick.job input{accent-color:var(--job)}
@@ -686,7 +688,7 @@ function normalize(o){
       var p=Object.assign({},x);
       p.id=uniqId(p.id,seenP);p.name=String(p.name||'이름 없음');
       p.tags=Array.isArray(p.tags)?p.tags.filter(function(g){return typeof g==='string'}):[];
-      p.progress=Math.max(0,Math.min(100,+p.progress||0));
+      p.progress=Math.max(0,Math.min(100,+p.progress||0));p.subs=cleanSubs(p.subs);
       if(!isDate(p.due))p.due='';
       b.projects.push(p);
     });
@@ -971,6 +973,7 @@ function projForm(p){
     '<label class="f"><span>프로젝트명</span><input type="text" id="f-name" name="name" value="'+esc(p.name)+'" placeholder="곡 제목 또는 사운드 디자인 프로젝트명" autocomplete="off"></label>'+
     '<fieldset class="f"><legend>세부 작업</legend><div class="checks">'+TAGS.map(function(g,i){return '<label><input type="checkbox" name="tags" id="f-tag-'+i+'" value="'+esc(g)+'"'+(p.tags.indexOf(g)>=0?' checked':'')+'><span>'+esc(g)+'</span></label>'}).join('')+'</div></fieldset>'+
     '<div class="row2"><label class="f"><span>마감일</span><input type="date" id="f-due" name="due" value="'+esc(p.due||'')+'"></label><label class="f"><span>진행률 (%)</span><input type="number" id="f-progress" name="progress" min="0" max="100" step="5" value="'+p.progress+'"></label></div>'+
+    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="f-psubs" name="subs" rows="3" style="min-height:0">'+esc(subsText(p.subs))+'</textarea></label>'+
     '<div class="f"><label for="f-pnote" style="font-size:13px;color:var(--ink-2)">메모 (선택)</label><textarea id="f-pnote" name="note" data-memo>'+esc(p.note||'')+'</textarea>'+
       '<div class="memo-tools"><button type="button" class="btn sm" data-act="memo-check">☑ 체크 항목 추가</button><p class="help">줄 앞에 “- [ ] ”를 쓰면 체크 항목이 됩니다. 카드에서 바로 체크할 수 있어요.</p></div></div>'+
     '<p class="err" id="f-err" role="alert"></p>'+
@@ -978,7 +981,7 @@ function projForm(p){
     function(fd){
       var name=(fd.get('name')||'').trim();if(!name)return ferr('프로젝트명을 입력하세요.');
       var o=isNew?{id:uid()}:p;
-      o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();
+      o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);
       if(isNew)S.projects.push(o);
       save();closeSheet();render();toast(isNew?'프로젝트를 추가했습니다.':'프로젝트를 저장했습니다.');
     });
@@ -989,7 +992,7 @@ function projCard(p){
     '<div class="readout '+(fin?'fin':late?'late':'prod')+'">'+(fin?'완료':p.due?dday(p.due):'—')+'</div></div>'+
     (p.tags.length?'<div class="tagrow">'+p.tags.map(function(g){return '<span class="chip prod">'+esc(g)+'</span>'}).join('')+'</div>':'')+
     '<div class="fader"><input type="range" id="rg-'+p.id+'" min="0" max="100" step="5" value="'+p.progress+'" style="--v:'+p.progress+'%" data-range="'+p.id+'" aria-label="'+esc(p.name)+' 진행률"><output id="out-'+p.id+'">'+p.progress+'%</output></div>'+
-    (p.note?memoHtml(p):'')+
+    projSubsHtml(p)+(p.note?memoHtml(p):'')+
     '<div class="card-f"><span class="meta">슬라이더를 움직이면 바로 저장됩니다</span><button class="btn sm" data-act="edit-proj" data-id="'+p.id+'">수정</button></div></article>';
 }
 
@@ -1177,10 +1180,10 @@ function isPianoGoal(g){return g.cat==='piano'}
 function goalsPanel(td){
   var d=dayRec(td),gs=d?d.goals:[],work=gs.filter(function(g){return !isPianoGoal(g)}),keys=gs.filter(isPianoGoal),done=gs.filter(function(g){return g.done}).length;
   var row=function(g){
-    var sc=subCount(g.subs);
+    var so=subOwner(g),gsubs=so.o.subs,sc=subCount(gsubs);
     return '<li class="goal '+g.cat+(g.done?' done':'')+'"><div class="g-row"><button class="g-check" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+' '+(g.done?'완료 취소':'완료로 표시')+'">'+(g.done?ic('done'):ic('todo'))+'</button>'+
       '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+'</span></button></div>'+
-      (g.subs&&g.subs.length?subsList(g.subs,'goal',g.id,td,true):'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
+      (gsubs.length?subsList(gsubs,so.kind||'goal',so.id,td,true):'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
   };
   var group=function(name,list,empty){
     var n=list.filter(function(g){return g.done}).length;
@@ -1194,7 +1197,7 @@ function goalsPanel(td){
 }
 function tomorrowGoals(td){
   var tm=addD(td,1),d=dayRec(tm),gs=d?d.goals:[],w=gs.filter(function(g){return !isPianoGoal(g)}),k=gs.filter(isPianoGoal);
-  var li=function(g){var sc=subCount(g.subs);return '<li><button class="tmr-item" data-act="goal-detail" data-id="'+g.id+'" data-date="'+tm+'"><i class="dot '+g.cat+'" aria-hidden="true"></i><span>'+esc(g.title)+'</span><span class="tmr-add">'+(sc?(g.subs.length+'개'):'+ 세부')+'</span></button>'+subsList(g.subs,'goal',g.id,tm,false)+'</li>'};
+  var li=function(g){var gsubs=subOwner(g).o.subs,sc=subCount(gsubs);return '<li><button class="tmr-item" data-act="goal-detail" data-id="'+g.id+'" data-date="'+tm+'"><i class="dot '+g.cat+'" aria-hidden="true"></i><span>'+esc(g.title)+'</span><span class="tmr-add">'+(sc?(gsubs.length+'개'):'+ 세부')+'</span></button>'+subsList(gsubs,'goal',g.id,tm,false)+'</li>'};
   return '<div class="tmr"><div class="tmr-h"><span>내일 목표</span><button class="btn sm ghost" data-act="goal-pick" data-date="'+tm+'">'+(gs.length?'바꾸기':ic('plus')+'미리 정하기')+'</button></div>'+
     (gs.length?'<ul class="tmr-list">'+(w.length?'<li class="tmr-sub">작업 목표</li>'+w.map(li).join(''):'')+(k.length?'<li class="tmr-sub">건반 연습</li>'+k.map(li).join(''):'')+'</ul>':'<p class="help">자기 전에 정해 두면 내일 오늘 화면에 바로 올라옵니다.</p>')+'</div>';
 }
@@ -1232,7 +1235,7 @@ function goalPickSheet(date){
         old.forEach(function(x){if(x.ref&&x.ref.type===type&&x.ref.id===id)prev=x});
         if(type==='custom'){g=prev||find(old,id);if(g)goals.push(g);return}
         var src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.maybe,id);if(!src)return;
-        goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false,subs:prev?(prev.subs||[]):(type==='maybe'?JSON.parse(JSON.stringify(src.subs||[])).map(function(x){x.done=false;return x}):[])});
+        goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false,subs:prev?(prev.subs||[]):(type==='maybe'&&!linkedProj(src)?JSON.parse(JSON.stringify(src.subs||[])).map(function(x){x.done=false;return x}):[])});
       });
       [['newWork','prod'],['newKey','piano']].forEach(function(x){var t=(fd.get(x[0])||'').trim();if(t){var gid=uid();goals.push({id:gid,title:t,cat:x[1],ref:{type:'custom',id:gid},done:false})}});
       goals.sort(function(a,b){return (isPianoGoal(a)?1:0)-(isPianoGoal(b)?1:0)});
@@ -1273,7 +1276,7 @@ function mbMeta(m){
 function maybePanel(td){
   var list=S.maybe.filter(function(m){return !m.done||m.doneAt===td});
   return '<section class="panel"><div class="ph"><h2>되면 하기<span class="count">'+list.filter(function(m){return !m.done}).length+'</span></h2><button class="btn sm ghost" data-act="maybe-new">'+ic('plus')+'추가</button></div>'+
-    (list.length?'<ul class="maybe">'+list.map(function(m){return '<li class="'+(m.done?'done':'')+'"><div class="mb-row"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+(subCount(m.subs)?'<span class="mb-meta">'+subCount(m.subs)+'</span>':'')+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i></div>'+subsList(m.subs,'maybe',m.id,'',true)+'</li>'}).join('')+'</ul>':'<p class="empty">언젠가 할 일, 시간 날 때 할 일을 적어 두세요.</p>')+
+    (list.length?'<ul class="maybe">'+list.map(function(m){return '<li class="'+(m.done?'done':'')+'"><div class="mb-row"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+(function(){var so=subOwner(m),sc=subCount(so.o.subs);return sc?'<span class="mb-meta">'+sc+'</span>':''})()+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i></div>'+(function(){var so=subOwner(m);return subsList(so.o.subs,so.kind||'maybe',so.id,'',true)})()+'</li>'}).join('')+'</ul>':'<p class="empty">언젠가 할 일, 시간 날 때 할 일을 적어 두세요.</p>')+
     '<p class="help" style="margin-top:8px">끝내지 못해도 내일로 그대로 넘어갑니다.</p></section>';
 }
 /* 세부 목표 */
@@ -1297,17 +1300,40 @@ function subsList(subs,kind,owner,date,live){
 }
 function goalDetailSheet(date,id){
   var d=dayRec(date),g=d?find(d.goals,id):null;if(!g)return;
+  var so=subOwner(g),lp=so.kind==='proj'?so.o:null;
   var custom=!g.ref||g.ref.type==='custom',when=date===today()?'오늘':(diffD(date,today())===1?'내일':fmtDay(date));
   sheet(when+' 목표 · 세부 목표',
     (custom?'<label class="f"><span>목표</span><input type="text" id="gd-title" name="title" value="'+esc(g.title)+'" autocomplete="off"></label>'
       :'<div class="f"><span>목표</span><b style="font-weight:600;overflow-wrap:anywhere">'+esc(g.title)+'</b><span class="help">'+esc(goalMeta(g))+'</span></div>')+
-    '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="gd-subs" name="subs" rows="5" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리&#10;러프 바운스해서 들어 보기">'+esc(subsText(g.subs))+'</textarea></label>'+
-    '<p class="help">줄을 지우면 그 세부 목표도 빠집니다. 같은 문장은 체크 상태가 그대로 남아요.</p>'+
+    '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="gd-subs" name="subs" rows="5" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리&#10;러프 바운스해서 들어 보기">'+esc(subsText(so.o.subs))+'</textarea></label>'+
+    '<p class="help">'+(lp?'작업실 “'+esc(lp.name)+'”과 같은 세부 목표예요. 여기서 고치면 작업실에도 반영됩니다.':'줄을 지우면 그 세부 목표도 빠집니다. 같은 문장은 체크 상태가 그대로 남아요.')+'</p>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><button type="button" class="btn danger" data-act="goal-remove" data-id="'+g.id+'" data-date="'+date+'">목표에서 빼기</button><span class="sp"></span><button class="btn primary">저장</button></div>',
     function(fd){
       if(custom){var t=(fd.get('title')||'').trim();if(!t)return ferr('목표를 입력하세요.');g.title=t}
-      g.subs=subsFromText(fd.get('subs'),g.subs);save();closeSheet();render();toast('세부 목표를 저장했어요.');
+      so.o.subs=subsFromText(fd.get('subs'),so.o.subs);save();closeSheet();render();toast(lp?'작업실에도 반영했어요.':'세부 목표를 저장했어요.');
     });
+}
+/* 작업실 프로젝트와 세부 목표 공유: 프로젝트에서 온 목표·되면 하기는 프로젝트의 세부 목표를 같이 쓴다 */
+function linkedProj(o){
+  var r=o&&o.ref||{},m;
+  if(r.type==='proj')return find(S.projects,r.id);
+  if(r.type==='maybe'&&(m=find(S.maybe,r.id))&&m.ref&&m.ref.type==='proj')return find(S.projects,m.ref.id);
+  return null;
+}
+function subOwner(o){var p=linkedProj(o);if(p){if(!Array.isArray(p.subs))p.subs=[];return {o:p,kind:'proj',id:p.id}}if(!Array.isArray(o.subs))o.subs=[];return {o:o,kind:null,id:o.id}}
+function projSubsHtml(p){
+  var sc=subCount(p.subs);
+  if(!sc)return '<button class="sub-add" style="margin:0" data-act="proj-subs" data-id="'+p.id+'">+ 세부 목표 적기</button>';
+  return '<div class="proj-subs"><div class="g-gh"><span>세부 목표</span>'+(sc?'<span class="mono">'+sc.replace('세부 ','')+'</span>':'')+'</div>'+
+    (p.subs&&p.subs.length?subsList(p.subs,'proj',p.id,'',true):'')+
+    '<button class="sub-add" data-act="proj-subs" data-id="'+p.id+'">'+(p.subs&&p.subs.length?'세부 목표 고치기':'+ 세부 목표 적기')+'</button></div>';
+}
+function projSubsSheet(p){
+  sheet(p.name+' · 세부 목표',
+    '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="ps-subs" name="subs" rows="6" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리">'+esc(subsText(p.subs))+'</textarea></label>'+
+    '<p class="help">오늘의 목표나 되면 하기에 이 프로젝트를 넣으면 같은 세부 목표가 보이고, 어디서 체크해도 함께 바뀝니다.</p>'+
+    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span><button class="btn prod">저장</button></div>',
+    function(fd){p.subs=subsFromText(fd.get('subs'),p.subs);save();closeSheet();render();toast('세부 목표를 저장했어요.')});
 }
 /* 되면 하기 */
 function maybeSheet(m){
@@ -1323,12 +1349,12 @@ function maybeSheet(m){
   sheet(isNew?'되면 하기 추가':'되면 하기 수정',
     from+
     '<label class="f"><span>할 일'+(isNew&&from?' (선택)':'')+'</span><input type="text" id="mb-title" name="title" value="'+esc(m.title)+'" placeholder="예: 샘플 라이브러리 정리" autocomplete="off"></label>'+
-    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="mb-subs" name="subs" rows="3" placeholder="예: 킥·베이스 정리&#10;레퍼런스 곡과 비교">'+esc(subsText(m.subs))+'</textarea></label>'+
+    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="mb-subs" name="subs" rows="3" placeholder="예: 킥·베이스 정리&#10;레퍼런스 곡과 비교">'+esc(subsText(isNew?[]:subOwner(m).o.subs))+'</textarea></label>'+(!isNew&&linkedProj(m)?'<p class="help" style="margin-top:-8px">작업실 프로젝트와 같은 세부 목표예요. 여기서 고치면 작업실에도 반영됩니다.</p>':'')+
     '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','피아노'],['job','알바'],['etc','기타']],m.cat)+'</fieldset>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="maybe-del" data-id="'+m.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">'+(isNew?'넣기':'저장')+'</button></div>',
     function(fd){
       var t=(fd.get('title')||'').trim(),picks=fd.getAll('pick'),n=0;
-      if(!isNew){if(!t)return ferr('할 일을 입력하세요.');m.title=t;m.cat=fd.get('cat')||'prod';m.subs=subsFromText(fd.get('subs'),m.subs);save();closeSheet();render();toast('저장했어요.');return}
+      if(!isNew){if(!t)return ferr('할 일을 입력하세요.');m.title=t;m.cat=fd.get('cat')||'prod';var so=subOwner(m);so.o.subs=subsFromText(fd.get('subs'),so.o.subs);save();closeSheet();render();toast('저장했어요.');return}
       if(!t&&!picks.length)return ferr('목록에서 고르거나 할 일을 직접 적어 주세요.');
       picks.forEach(function(v){var k=v.indexOf('|'),type=v.slice(0,k),id=v.slice(k+1),src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.tasks,id);if(!src)return;
         S.maybe.push({id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:false,doneAt:''});n++});
@@ -1778,10 +1804,11 @@ ACT['goal-toggle']=function(b){var d=dayRec(today());if(!d)return;var g=find(d.g
 ACT['goal-detail']=function(b){goalDetailSheet(b.dataset.date||today(),b.dataset.id)};
 ACT['goal-remove']=function(b){closeSheet();withUndo('목표에서 뺐어요.',function(){var d=dayRec(b.dataset.date);if(d)d.goals=d.goals.filter(function(g){return g.id!==b.dataset.id})})};
 ACT['sub-toggle']=function(b){
-  var o=b.dataset.kind==='maybe'?find(S.maybe,b.dataset.id):(function(){var d=dayRec(b.dataset.date);return d?find(d.goals,b.dataset.id):null})();
+  var o=b.dataset.kind==='proj'?find(S.projects,b.dataset.id):b.dataset.kind==='maybe'?find(S.maybe,b.dataset.id):(function(){var d=dayRec(b.dataset.date);return d?find(d.goals,b.dataset.id):null})();
   if(!o||!o.subs)return;var x=find(o.subs,b.dataset.sub);if(!x)return;x.done=!x.done;save();render();
   var nb=document.querySelector('[data-act="sub-toggle"][data-id="'+b.dataset.id+'"][data-sub="'+b.dataset.sub+'"]');if(nb)nb.focus();
 };
+ACT['proj-subs']=function(b){var p=find(S.projects,b.dataset.id);if(p)projSubsSheet(p)};
 ACT['maybe-new']=function(){maybeSheet(null)};
 ACT['maybe-edit']=function(b){var m=find(S.maybe,b.dataset.id);if(m)maybeSheet(m)};
 ACT['maybe-toggle']=function(b){var m=find(S.maybe,b.dataset.id);if(!m)return;m.done=!m.done;m.doneAt=m.done?today():'';save();render();var nb=document.querySelector('[data-act="maybe-toggle"][data-id="'+m.id+'"]');if(nb)nb.focus()};
