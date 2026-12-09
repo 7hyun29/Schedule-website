@@ -450,6 +450,13 @@ button.g-main:hover{background:rgba(255,255,255,.04)}
 .pick.etc:has(input:checked){border-color:var(--etc);background:var(--etc-wash)}
 .pk-main{flex:1;min-width:0;display:grid}
 .pk-main b{font-weight:500;overflow-wrap:anywhere}
+.pk-subs{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:1px}
+.pk-subs li{font-size:12px;color:var(--ink-2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.pk-subs li::before{content:"";position:absolute;left:3px;top:.6em;width:6px;height:6px;border-radius:2px;border:1.5px solid var(--ink-3)}
+.pk-subs li.done{color:var(--ink-3);text-decoration:line-through}
+.pk-subs li.done::before{background:var(--ok);border-color:var(--ok)}
+.pk-subs li.more{color:var(--ink-3)} .pk-subs li.more::before{display:none}
+.sub-add svg{width:12px;height:12px;vertical-align:-1px;margin-right:2px}
 .pk-main span{font-size:12px;color:var(--ink-2)}
 #toast button{font-weight:600;text-decoration:underline;white-space:nowrap}
 
@@ -1241,7 +1248,7 @@ function goalsPanel(td){
     var so=subOwner(g),gsubs=so.o.subs,sc=subCount(gsubs);
     return '<li class="goal '+g.cat+(g.done?' done':'')+'"><div class="g-row"><button class="g-check" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+' '+(g.done?'완료 취소':'완료로 표시')+'">'+(g.done?ic('done'):ic('todo'))+'</button>'+
       '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+'</span></button></div>'+
-      (gsubs.length?subsList(gsubs,so.kind||'goal',so.id,td,true):'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
+      (gsubs.length?subsList(gsubs,so.kind||'goal',so.id,td,true)+'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">'+ic('plus')+'세부 목표 고치기·추가</button>':'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
   };
   var group=function(name,list,empty){
     var n=list.filter(function(g){return g.done}).length;
@@ -1259,13 +1266,19 @@ function tomorrowGoals(td){
   return '<div class="tmr"><div class="tmr-h"><span>내일 목표</span><button class="btn sm ghost" data-act="goal-pick" data-date="'+tm+'">'+(gs.length?'바꾸기':ic('plus')+'미리 정하기')+'</button></div>'+
     (gs.length?'<ul class="tmr-list">'+(w.length?'<li class="tmr-sub">작업 목표</li>'+w.map(li).join(''):'')+(k.length?'<li class="tmr-sub">건반 연습</li>'+k.map(li).join(''):'')+'</ul>':'<p class="help">자기 전에 정해 두면 내일 오늘 화면에 바로 올라옵니다.</p>')+'</div>';
 }
+function pickSubsHtml(type,id,cur){
+  var o=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):type==='maybe'?find(S.maybe,id):find(cur||[],id),subs;
+  if(!o)return '';subs=type==='maybe'?subOwner(o).o.subs:o.subs;if(!subs||!subs.length)return '';
+  var n=subs.filter(function(x){return x.done}).length,show=subs.slice(0,5);
+  return '<ul class="pk-subs" aria-label="세부 목표 '+n+'/'+subs.length+'">'+show.map(function(x){return '<li class="'+(x.done?'done':'')+'">'+esc(x.text)+'</li>'}).join('')+(subs.length>5?'<li class="more">그 밖에 '+(subs.length-5)+'개</li>':'')+'</ul>';
+}
 /* 목표 고르기: 작업 3개, 건반 3개 */
 function goalPickSheet(date){
   var td=isDate(date)?date:today(),isT=td===today(),d=dayRec(td),cur=d?d.goals:[],on=function(type,id){return cur.some(function(g){return g.ref&&g.ref.type===type&&g.ref.id===id})};
   var projs=S.projects.filter(function(p){return p.progress<100}).sort(function(a,b){return (a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:0});
   var mb=S.maybe.filter(function(m){return !m.done});
   var customs=cur.filter(function(g){return !g.ref||g.ref.type==='custom'});
-  var opt=function(grp,type,id,cat,title,meta,right){return '<label class="pick '+cat+'"><input type="checkbox" name="goal" data-grp="'+grp+'" id="gp-'+type+'-'+id+'" value="'+type+'|'+id+'"'+(on(type,id)?' checked':'')+'><span class="pk-main"><b>'+esc(title)+'</b>'+(meta?'<span>'+esc(meta)+'</span>':'')+'</span>'+(right||'')+'</label>'};
+  var opt=function(grp,type,id,cat,title,meta,right){return '<label class="pick '+cat+'"><input type="checkbox" name="goal" data-grp="'+grp+'" id="gp-'+type+'-'+id+'" value="'+type+'|'+id+'"'+(on(type,id)?' checked':'')+'><span class="pk-main"><b>'+esc(title)+'</b>'+(meta?'<span>'+esc(meta)+'</span>':'')+pickSubsHtml(type,id,cur)+'</span>'+(right||'')+'</label>'};
   var sub=function(label,html){return html?'<span class="pk-sub">'+label+'</span>'+html:''};
   var workHtml=
     sub('작업실 마감',projs.map(function(p){var late=p.due&&p.due<td;return opt('w','proj',p.id,'prod',p.name,'진행률 '+p.progress+'%',p.due?'<span class="mono" style="'+(late||diffD(p.due,td)<=3?'color:var(--alert)':'color:var(--ink-2)')+'">'+dday(p.due)+'</span>':'')}).join(''))+
