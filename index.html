@@ -186,6 +186,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .tp i{width:1px;height:24px;background:var(--line)}
 .tp-prev{margin:-4px 0 0;padding:9px 12px;border-radius:8px;background:#0c0b10;border:1px solid var(--line);font-size:13px;color:var(--ink-2)}
 .tp-prev b{color:var(--ink);font-weight:600}
+.tp select:disabled{opacity:.4}
 .tp b{color:var(--ink-2);font:600 16px/1 var(--f-mono)}
 .repeat-options[hidden],.repeat-days[hidden]{display:none}
 .repeat-days .checks span{min-width:40px;text-align:center}
@@ -518,31 +519,34 @@ var KEY='studio-log-v1';
 var TAGS=['작곡/편곡','녹음','믹싱/마스터링','사운드 디자인/미들웨어'];
 var STATUS={todo:'예정',doing:'진행 중',done:'완료'};
 var CAT={prod:'음악 작업',piano:'피아노 연습',job:'알바',etc:'기타 일정'};
-function timePick(name,label,val){
-  var ok=/^\d{2}:\d{2}$/.test(val||''),H=ok?+val.slice(0,2):-1,M=ok?val.slice(3):'00',ap=H>=12?'pm':'am',h12=H<0?'':String(H%12||12),mins=[],i;
+function timePick(name,label,val,tbd){
+  var isT=tbd&&val==='미정',ok=/^\d{2}:\d{2}$/.test(val||''),H=ok?+val.slice(0,2):-1,M=ok?val.slice(3):'00',ap=H>=12?'pm':'am',h12=H<0?'':String(H%12||12),mins=[],i;
   for(i=0;i<60;i+=5)mins.push(pad(i));
   if(mins.indexOf(M)<0){mins.push(M);mins.sort()}
-  var hs='<option value="">시간 없음</option>';for(i=1;i<=12;i++)hs+='<option value="'+i+'"'+(String(i)===h12?' selected':'')+'>'+pad(i)+'시</option>';
+  var hs='<option value="">시간 없음</option>'+(tbd?'<option value="tbd"'+(isT?' selected':'')+'>미정</option>':'');for(i=1;i<=12;i++)hs+='<option value="'+i+'"'+(String(i)===h12?' selected':'')+'>'+pad(i)+'시</option>';
   return '<div class="f"><span>'+label+'</span><div class="tp">'+
-    '<select id="tp-'+name+'-ap" data-tp="'+name+'" aria-label="'+label+' 오전 오후"><option value="am"'+(ap==='am'?' selected':'')+'>오전</option><option value="pm"'+(ap==='pm'||H<0?' selected':'')+'>오후</option></select>'+
+    '<select id="tp-'+name+'-ap" data-tp="'+name+'" aria-label="'+label+' 오전 오후"'+(isT?' disabled':'')+'><option value="am"'+(ap==='am'?' selected':'')+'>오전</option><option value="pm"'+(ap==='pm'||H<0?' selected':'')+'>오후</option></select>'+
     '<i aria-hidden="true"></i><select id="tp-'+name+'-h" data-tp="'+name+'" aria-label="'+label+' 시">'+hs+'</select>'+
-    '<b aria-hidden="true">:</b><select id="tp-'+name+'-m" data-tp="'+name+'" aria-label="'+label+' 분">'+mins.map(function(m){return '<option value="'+m+'"'+(m===M?' selected':'')+'>'+m+'분</option>'}).join('')+'</select>'+
-    '<input type="hidden" id="tp-'+name+'" name="'+name+'" value="'+(ok?val:'')+'"></div></div>';
+    '<b aria-hidden="true">:</b><select id="tp-'+name+'-m" data-tp="'+name+'" aria-label="'+label+' 분"'+(isT?' disabled':'')+'>'+mins.map(function(m){return '<option value="'+m+'"'+(m===M?' selected':'')+'>'+m+'분</option>'}).join('')+'</select>'+
+    '<input type="hidden" id="tp-'+name+'" name="'+name+'" value="'+(ok||isT?val:'')+'"></div></div>';
 }
 function tpSync(name){
   var h=$('#tp-'+name+'-h').value,out=$('#tp-'+name);
+  $('#tp-'+name+'-ap').disabled=$('#tp-'+name+'-m').disabled=(h==='tbd');
   if(!h){out.value='';return}
+  if(h==='tbd'){out.value='미정';return}
   out.value=pad((+h%12)+($('#tp-'+name+'-ap').value==='pm'?12:0))+':'+$('#tp-'+name+'-m').value;
 }
 function timePreviewText(a,b){
   if(!a&&!b)return '시간 없이 저장됩니다.';
+  if(a==='미정'||b==='미정'){if(!a)return '<span style="color:var(--alert)">종료 시간을 넣으려면 시작 시간도 골라 주세요.</span>';return '<b class="mono">'+timeText({time:a,timeEnd:b})+'</b> · 시간이 정해지면 나중에 고쳐 주세요';}
   if(!a)return '<span style="color:var(--alert)">종료 시간을 넣으려면 시작 시간도 골라 주세요.</span>';
   if(!b)return '<b class="mono">'+a+'</b> 시작';
   var m=(+b.slice(0,2)*60+(+b.slice(3)))-(+a.slice(0,2)*60+(+a.slice(3)));if(m<=0)m+=1440;
   var h=Math.floor(m/60),r=m%60,len=(h?h+'시간':'')+(r?(h?' ':'')+r+'분':'');
   return '<b class="mono">'+a+'–'+(b<=a?'익일 ':'')+b+'</b> · '+len+(b<=a?' · 다음 날 새벽에 끝나요':'');
 }
-function timeText(t){return t.time?t.time+(t.timeEnd?'–'+(t.timeEnd<=t.time?'익일 ':'')+t.timeEnd:''):''}
+function timeText(t){var a=t.time,b=t.timeEnd;if(!a)return '';if(a==='미정')return b&&b!=='미정'?'미정–'+b:'시간 미정';if(!b)return a;if(b==='미정')return a+'–미정';return a+'–'+(b<=a?'익일 ':'')+b}
 var WD=['일','월','화','수','목','금','토'];
 var VIEWS=[['today','오늘'],['calendar','캘린더'],['studio','작업실'],['piano','피아노'],['stats','통계']];
 var $=function(s,r){return (r||document).querySelector(s)};
@@ -663,7 +667,7 @@ function blank(){return{v:1,tasks:[],projects:[],pieces:[],series:[],days:[],may
 var SKIP_MAX=2000;
 function cleanId(x){return typeof x==='string'&&x?x:(typeof x==='number'&&isFinite(x)?String(x):'')}
 function uniqId(x,seen){var id=cleanId(x);if(!id||has(seen,id))id=uid();seen[id]=1;return id}
-function cleanTime(x){return typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x)?x:''}
+function cleanTime(x){return typeof x==='string'&&(/^([01]\d|2[0-3]):[0-5]\d$/.test(x)||x==='미정')?x:''}
 function cleanDates(a){
   var seen=Object.create(null),out=[];
   (Array.isArray(a)?a:[]).forEach(function(d){if(isDate(d)&&!has(seen,d)){seen[d]=1;out.push(d)}});
@@ -954,7 +958,7 @@ function taskForm(t,preset){
     '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','피아노 연습'],['job','알바'],['etc','기타']],t.cat)+'</fieldset>'+
     '<div class="f"><span>색상 (선택)</span><input type="hidden" id="f-color" name="color" value="'+col+'">'+swatchRow('color',col,'분류색')+'</div>'+
     '<label class="f"><span>날짜</span><input type="date" id="f-date" name="date" value="'+t.date+'" data-change="repeat-date"></label>'+
-    timePick('time','시작 시간 (선택)',t.time)+timePick('timeEnd','종료 시간 (선택)',t.timeEnd)+
+    timePick('time','시작 시간 (선택)',t.time,true)+timePick('timeEnd','종료 시간 (선택)',t.timeEnd,true)+
     '<p class="tp-prev" id="tp-preview" aria-live="polite">'+timePreviewText(t.time,t.timeEnd)+'</p>'+
     (isNew?'<label class="f"><span>반복</span><select id="f-repeat" name="repeat" data-change="repeat"><option value="">반복 안 함</option><option value="daily">매일</option><option value="weekdays">평일 (월–금)</option><option value="weekly">매주 (요일 선택)</option></select></label><div class="repeat-options" id="repeat-options" hidden>'+dayChips+'<label class="f"><span>반복 종료일</span><input type="date" id="f-repeat-until" name="repeatUntil" value="'+addD(t.date,90)+'"></label><label class="forever"><input type="checkbox" id="f-forever" name="repeatForever" value="1" data-change="repeat"><span>종료일 없이 계속 반복</span></label><p class="help">종료일을 정하면 시작일부터 최대 1년까지 만듭니다. 종료일 없이 반복하면 1년 치를 먼저 만들고, 앱을 열 때마다 이어서 채웁니다. 각 날짜의 완료 상태는 따로 관리됩니다.</p></div>'
       :(t.seriesId?'<fieldset class="f"><legend>수정 범위</legend>'+segRadio('scope',[['one','이 일정만'],['after','이 날 이후 모든 반복 일정']],'one')+'<p class="help">'+esc(repeatLabel(t))+' 반복 일정입니다. “이 날 이후”를 고르면 제목·분류·시간·메모·색이 이 날부터의 모든 반복 일정에 적용됩니다. 날짜와 완료 상태는 각 일정에 그대로 남습니다.</p></fieldset>':''))+
