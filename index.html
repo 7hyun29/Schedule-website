@@ -1031,10 +1031,23 @@ function projForm(p){
     function(fd){
       var name=(fd.get('name')||'').trim();if(!name)return ferr('프로젝트명을 입력하세요.');
       var o=isNew?{id:uid()}:p;
-      o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);
+      var was=isNew?0:o.progress;o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);
       if(isNew)S.projects.push(o);
-      save();closeSheet();render();toast(isNew?'프로젝트를 추가했습니다.':'프로젝트를 저장했습니다.');
+      save();closeSheet();render();
+      if(o.progress>=100&&was<100)askDeleteProj(o);else toast(isNew?'프로젝트를 추가했습니다.':'프로젝트를 저장했습니다.');
     });
+}
+var cfmYes=null,RFROM=Object.create(null);
+function askYesNo(title,msg,yes){
+  cfmYes=yes;
+  sheet(title,'<p style="margin:0;font-size:16px;overflow-wrap:anywhere">'+msg+'</p><div class="sheet-foot"><span class="sp"></span><button type="button" class="btn" data-act="cfm-no">아니요</button><button type="button" class="btn primary" data-act="cfm-yes">네</button></div>');
+  var y=document.querySelector('[data-act="cfm-yes"]');if(y)setTimeout(function(){y.focus()},40);
+}
+function askDeleteProj(p){
+  askYesNo('프로젝트 완료','“'+esc(p.name)+'”을(를) 완료했어요.<br>삭제할까요?',function(){withUndo('“'+p.name+'”을(를) 삭제했어요.',function(){S.projects=S.projects.filter(function(x){return x.id!==p.id})})});
+}
+function askDeletePiece(p){
+  askYesNo('연습곡 완료','“'+esc(p.title)+'” 연습을 완료했어요.<br>삭제할까요?',function(){withUndo('“'+p.title+'”을(를) 삭제했어요.',function(){S.pieces=S.pieces.filter(function(x){return x.id!==p.id});if(T().pieceId===p.id)resetTimer()})});
 }
 function projCard(p){
   var fin=p.progress>=100,late=p.due&&p.due<today()&&!fin;
@@ -1128,7 +1141,7 @@ function pieceCard(p){
   return '<article class="card"><div class="card-h"><div><h3>'+esc(p.title)+'</h3><div class="sub">'+esc(p.composer||'')+'</div></div></div>'+
     projSubsHtml(p,'piece')+
     '<dl class="kv"><dt>집중 구간</dt><dd>'+esc(p.section||'정하지 않음')+'</dd><dt>누적 연습</dt><dd>'+fmtDur(pieceTotal(p))+' · '+p.logs.length+'회</dd></dl>'+
-    '<div class="card-f"><div class="t-btns"><button class="btn sm piano" data-act="t-pick" data-id="'+p.id+'">'+ic('play')+'타이머로 연습</button><button class="btn sm" data-act="add-log" data-id="'+p.id+'">일지 쓰기</button></div><button class="btn sm ghost" data-act="edit-piece" data-id="'+p.id+'">수정</button></div>'+
+    '<div class="card-f"><div class="t-btns"><button class="btn sm piano" data-act="t-pick" data-id="'+p.id+'">'+ic('play')+'타이머로 연습</button><button class="btn sm" data-act="add-log" data-id="'+p.id+'">일지 쓰기</button></div><div class="t-btns"><button class="btn sm ghost" data-act="piece-done" data-id="'+p.id+'">완료</button><button class="btn sm ghost" data-act="edit-piece" data-id="'+p.id+'">수정</button></div></div>'+
     (p.logs.length?'<div class="logs">'+logs.map(function(l){return '<div class="log"><div class="lh"><span class="mono">'+fmtShort(l.date)+'</span>'+(l.sec?'<span>'+fmtDur(l.sec)+'</span>':'')+'<button data-act="del-log" data-id="'+p.id+'" data-log="'+l.id+'" aria-label="이 기록 삭제">삭제</button></div>'+(l.text?'<p class="note">'+esc(l.text)+'</p>':'')+'</div>'}).join('')+
       (p.logs.length>2?'<button class="btn sm ghost" data-act="toggle-logs" data-id="'+p.id+'">'+(open?'접기':'기록 '+p.logs.length+'개 모두 보기')+'</button>':'')+'</div>':'')+
     '</article>';
@@ -1884,7 +1897,7 @@ document.addEventListener('submit',function(e){e.preventDefault();if(e.target.id
 document.addEventListener('input',function(e){
   var el=e.target;
   if(el.dataset&&el.dataset.pt!==undefined){var n=setPt(+el.value,false);el.style.setProperty('--v',ptFill(n));var o=$('#out-pt');if(o)o.textContent=n+'pt';return}
-  var r=el.dataset&&el.dataset.range;if(!r)return;var p=find(S.projects,r);if(!p)return;p.progress=+e.target.value;e.target.style.setProperty('--v',p.progress+'%');var o=$('#out-'+r);if(o)o.textContent=p.progress+'%'});
+  var r=el.dataset&&el.dataset.range;if(!r)return;var p=find(S.projects,r);if(!p)return;if(!(r in RFROM))RFROM[r]=p.progress;p.progress=+e.target.value;e.target.style.setProperty('--v',p.progress+'%');var o=$('#out-'+r);if(o)o.textContent=p.progress+'%'});
 document.addEventListener('change',function(e){
   var el=e.target,d=el.dataset||{};
   if(d.tp){tpSync(d.tp);var pv=$('#tp-preview'),ta=$('#tp-time'),tb=$('#tp-timeEnd');if(pv&&ta&&tb)pv.innerHTML=timePreviewText(ta.value,tb.value);return}
@@ -1898,7 +1911,7 @@ document.addEventListener('change',function(e){
     if(rd&&!rd.dataset.touched&&isDate(el.value)){var wd=pd(el.value).getDay();rd.querySelectorAll('input').forEach(function(c){c.checked=+c.value===wd})}
     return;
   }
-  if(d.range){save();render();var n=$('#rg-'+d.range);if(n)n.focus();return}
+  if(d.range){var from=d.range in RFROM?RFROM[d.range]:100;delete RFROM[d.range];save();render();var pp=find(S.projects,d.range);if(pp&&pp.progress>=100&&from<100){askDeleteProj(pp);return}var n=$('#rg-'+d.range);if(n)n.focus();return}
   if(d.change==='t-piece'){var t=T();if(t.running||tPracticed()>=1000){el.value=t.pieceId;return toast('지금 연습을 먼저 기록하거나 초기화하세요.')}t.pieceId=el.value;save()}
   if(d.change==='t-focus'){S.settings.focus=Math.max(1,Math.min(120,Math.round(+el.value)||25));save();render()}
   if(d.change==='t-rest'){S.settings.rest=Math.max(1,Math.min(60,Math.round(+el.value)||5));save();render()}
@@ -1931,6 +1944,9 @@ ACT['rt-fill']=function(b){var x=RT_PRESETS[+b.dataset.i];if(!x)return;var t=$('
 ACT['rt-del']=function(b){closeSheet();withUndo('데일리 항목을 지웠어요.',function(){S.routines=S.routines.filter(function(r){return r.id!==b.dataset.id})})};
 ACT['rt-toggle']=function(b){var td=today(),d=dayRec(td,true);if(!isObj(d.routine))d.routine={};if(d.routine[b.dataset.id])delete d.routine[b.dataset.id];else d.routine[b.dataset.id]=true;save();render();
   var nb=document.querySelector('[data-act="rt-toggle"][data-id="'+b.dataset.id+'"]');if(nb)nb.focus()};
+ACT['cfm-yes']=function(){var f=cfmYes;cfmYes=null;closeSheet();if(f)f()};
+ACT['cfm-no']=function(){cfmYes=null;closeSheet();toast('그대로 두었어요.')};
+ACT['piece-done']=function(b){var p=find(S.pieces,b.dataset.id);if(p)askDeletePiece(p)};
 ACT['maybe-new']=function(){maybeSheet(null)};
 ACT['maybe-edit']=function(b){var m=find(S.maybe,b.dataset.id);if(m)maybeSheet(m)};
 ACT['maybe-toggle']=function(b){var m=find(S.maybe,b.dataset.id);if(!m)return;m.done=!m.done;m.doneAt=m.done?today():'';save();render();var nb=document.querySelector('[data-act="maybe-toggle"][data-id="'+m.id+'"]');if(nb)nb.focus()};
