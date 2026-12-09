@@ -1293,7 +1293,7 @@ function mbMeta(m){
 }
 /* ---------- 데일리 인사이트 & 컬처 (매일 하는 간단 업무·학습) ---------- */
 var RT_KIND={learn:'학습',culture:'컬처',work:'업무'};
-var RT_PRESETS=[['영어 회화 학습','learn'],['장르별 음악 듣기','culture'],['이메일 정리','work']];
+var RT_PRESETS=[['영어 회화 학습','learn'],['이메일 정리','work'],['장르별 음반 듣기','culture'],['교양 학습','learn']];
 function rtOn(r,date){return !r.days||!r.days.length||r.days.indexOf(pd(date).getDay())>=0}
 function rtDone(r,date){var d=dayRec(date);return !!(d&&d.routine&&d.routine[r.id])}
 function rtStreak(r){
@@ -1320,13 +1320,16 @@ function routinePanel(td){
   return '<section class="panel"><div class="ph"><h2>데일리 인사이트 &amp; 컬처'+(list.length?'<span class="count">'+done+'/'+list.length+'</span>':'')+'</h2><button class="btn sm ghost" data-act="rt-new">'+ic('plus')+'추가</button></div>'+
     (list.length?'<ul class="maybe rts">'+rows+'</ul>'
       :(S.routines.length?'<p class="empty">오늘은 정해 둔 항목이 없어요.</p>'
-        :'<p class="empty">매일 꾸준히 하는 간단한 업무와 학습을 적어 두세요. 체크는 날마다 새로 시작합니다.</p><div class="rt-presets">'+RT_PRESETS.map(function(x,i){return '<button class="btn sm" data-act="rt-preset" data-i="'+i+'">+ '+x[0]+'</button>'}).join('')+'</div>'))+
+        :'<p class="empty">매일 꾸준히 하는 간단한 업무와 학습을 적어 두세요. 체크는 날마다 새로 시작합니다.</p>'))+
+    (function(){var left=RT_PRESETS.map(function(x,i){return [x,i]}).filter(function(a){return !S.routines.some(function(r){return r.title===a[0][0]})});
+      return left.length?'<div class="rt-presets">'+left.map(function(a){return '<button class="btn sm" data-act="rt-preset" data-i="'+a[1]+'">+ '+a[0][0]+'</button>'}).join('')+'</div>':''})()+
     (off?'<p class="help" style="margin-top:8px">오늘 쉬는 항목 '+off+'개는 숨겨 두었어요.</p>':(list.length?'<p class="help" style="margin-top:8px">날마다 새로 체크합니다. 연속으로 한 날은 이름 아래에 표시돼요.</p>':''))+'</section>';
 }
 function rtSheet(r){
   var isNew=!r;r=r||{title:'',kind:'learn',note:'',link:'',days:[]};
   var dd=r.days&&r.days.length?r.days:[0,1,2,3,4,5,6];
   sheet(isNew?'데일리 항목 추가':'데일리 항목 수정',
+    '<div class="f"><span style="font-size:13px;color:var(--ink-2)">자주 쓰는 항목</span><div class="rt-presets" style="margin-top:0">'+RT_PRESETS.map(function(x,i){return '<button type="button" class="btn sm" data-act="rt-fill" data-i="'+i+'">'+x[0]+'</button>'}).join('')+'</div></div>'+
     '<label class="f"><span>할 일</span><input type="text" id="rt-title" name="title" value="'+esc(r.title)+'" placeholder="예: 영어 회화 학습" autocomplete="off"></label>'+
     '<fieldset class="f"><legend>분류</legend>'+segRadio('kind',[['learn','학습'],['culture','컬처'],['work','업무']],r.kind)+'</fieldset>'+
     '<fieldset class="f"><legend>하는 요일</legend><div class="checks">'+[1,2,3,4,5,6,0].map(function(i){return '<label><input type="checkbox" name="days" id="rt-d'+i+'" value="'+i+'"'+(dd.indexOf(i)>=0?' checked':'')+'><span>'+WD[i]+'</span></label>'}).join('')+'</div></fieldset>'+
@@ -1883,6 +1886,7 @@ ACT['piece-subs']=function(b){var p=find(S.pieces,b.dataset.id);if(p)projSubsShe
 ACT['rt-new']=function(){rtSheet(null)};
 ACT['rt-edit']=function(b){var r=find(S.routines,b.dataset.id);if(r)rtSheet(r)};
 ACT['rt-preset']=function(b){var x=RT_PRESETS[+b.dataset.i];if(!x)return;S.routines.push({id:uid(),title:x[0],kind:x[1],note:'',link:'',days:[]});save();render();toast('“'+x[0]+'”을 추가했어요.')};
+ACT['rt-fill']=function(b){var x=RT_PRESETS[+b.dataset.i];if(!x)return;var t=$('#rt-title');if(t){t.value=x[0];t.focus()}var k=$('#f-kind-'+x[1]);if(k)k.checked=true};
 ACT['rt-del']=function(b){closeSheet();withUndo('데일리 항목을 지웠어요.',function(){S.routines=S.routines.filter(function(r){return r.id!==b.dataset.id})})};
 ACT['rt-toggle']=function(b){var td=today(),d=dayRec(td,true);if(!isObj(d.routine))d.routine={};if(d.routine[b.dataset.id])delete d.routine[b.dataset.id];else d.routine[b.dataset.id]=true;save();render();
   var nb=document.querySelector('[data-act="rt-toggle"][data-id="'+b.dataset.id+'"]');if(nb)nb.focus()};
