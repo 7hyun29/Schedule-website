@@ -368,6 +368,34 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .rt-note{flex-basis:100%;color:var(--ink-3);overflow-wrap:anywhere}
 .rt-link{flex:none;text-decoration:none}
 .rt-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.nt-entry{display:block;margin-top:12px;padding-top:10px;border-top:1px solid #2a2833;font-size:13px;color:var(--ink-2);text-decoration:none}
+.nt-entry b{color:var(--ink);font-weight:600}
+.nt-entry:hover{color:var(--ink)}
+.nt-search{display:flex;align-items:center;gap:10px;margin-bottom:16px;max-width:520px}
+.nt-search input{background:#0f0e14;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;width:100%}
+.nt-wrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+.nt-toc{position:sticky;top:72px}
+.nt-toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.nt-toc li button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 8px;border-radius:7px;text-align:left}
+.nt-toc li button:hover{background:var(--raised)}
+.nt-toc .mono{font-size:12px;color:var(--ink-3);flex:none}
+.nt-tt{flex:1;min-width:0;overflow-wrap:anywhere}
+.nt-n{font-size:12px;color:var(--ink-3)}
+.nt-main{display:grid;gap:22px}
+.nt-sec{scroll-margin-top:72px}
+.nt-sh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.nt-sh h2{font-size:17px;font-weight:700;display:flex;gap:10px;align-items:baseline}
+.nt-sh h2 .mono{font-size:13px;color:var(--ink-3)}
+.nt-list{display:grid;gap:10px}
+.nt-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:8px;justify-items:start}
+.nt-card.pin{border-color:#6b5321}
+.nt-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;width:100%}
+.nt-ch h3{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.nt-ch .t-btns{flex:none;flex-wrap:nowrap}
+.nt-card.pin [data-act="nt-pin"]{color:var(--piano-ink)}
+.nt-body{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink-2);font-size:14px;line-height:1.65}
+.nt-body a{color:var(--prod-ink)}
+@media (max-width:900px){.nt-wrap{grid-template-columns:minmax(0,1fr)}.nt-toc{position:static}}
 .motto{display:grid;gap:10px;text-decoration:none;color:var(--ink)}
 .motto:hover{border-color:var(--ink-3)}
 .mt-h{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink-2)}
@@ -670,7 +698,7 @@ function ic(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+
 
 /* ---------- 상태 ---------- */
 var storageOK=true, S, ui={view:'today',calMode:'month',calCursor:today(),calSel:today(),filter:'all',openLogs:{}}, undoSnap=null, dl=null;
-function blank(){return{v:1,tasks:[],projects:[],pieces:[],series:[],days:[],maybe:[],routines:[],compass:compassDefaults(),settings:{focus:25,rest:5,wdColors:['','','','','','','']},timer:null}}
+function blank(){return{v:1,tasks:[],projects:[],pieces:[],series:[],days:[],maybe:[],routines:[],notes:[],noteSecs:noteSecsDefault(),compass:compassDefaults(),settings:{focus:25,rest:5,wdColors:['','','','','','','']},timer:null}}
 var SKIP_MAX=2000;
 function cleanId(x){return typeof x==='string'&&x?x:(typeof x==='number'&&isFinite(x)?String(x):'')}
 function uniqId(x,seen){var id=cleanId(x);if(!id||has(seen,id))id=uid();seen[id]=1;return id}
@@ -758,6 +786,10 @@ function normalize(o){
       b.days.push(d);
     });
     b.days.sort(function(x,y){return x.id<y.id?-1:1});
+    if(Array.isArray(o.noteSecs)){var seenS=Object.create(null),ns=[];o.noteSecs.forEach(function(x,i){if(!isObj(x))return;ns.push({id:uniqId(x.id,seenS),title:String(x.title||'목차').slice(0,80),order:isFinite(+x.order)?+x.order:i})});if(ns.length)b.noteSecs=ns}
+    var seenN=Object.create(null);
+    (Array.isArray(o.notes)?o.notes:[]).forEach(function(x){if(!isObj(x))return;var n=Object.assign({},x);n.id=uniqId(n.id,seenN);n.title=String(n.title||'제목 없음').slice(0,200);n.body=n.body==null?'':String(n.body).slice(0,20000);
+      n.link=typeof n.link==='string'&&/^https?:\/\//i.test(n.link)?n.link.slice(0,1000):'';n.sec=cleanId(n.sec);n.pin=!!n.pin;n.updated=typeof n.updated==='string'?n.updated:'';b.notes.push(n)});
     var seenR=Object.create(null);
     (Array.isArray(o.routines)?o.routines:[]).forEach(function(x){
       if(!isObj(x))return;var r=Object.assign({},x);r.id=uniqId(r.id,seenR);r.title=String(r.title||'할 일').slice(0,200);if(!has(RT_KIND,r.kind))r.kind='learn';
@@ -1372,6 +1404,60 @@ function rtStreak(r){
   return n;
 }
 function rtDaysText(r){if(!r.days||!r.days.length||r.days.length===7)return '매일';return r.days.slice().sort(function(a,b){return ((a+6)%7)-((b+6)%7)}).map(function(i){return WD[i]}).join('·')}
+/* ---------- 학습 노트 (학습 방법·꿀팁 목차) ---------- */
+var NOTE_SECS_DEFAULT=['작곡·편곡','믹싱·마스터링','사운드 디자인','피아노 연습법','영어 회화','교양 학습','공부 방법 (집중·기억)'];
+function noteSecsDefault(){return NOTE_SECS_DEFAULT.map(function(t,i){return {id:'ns'+(i+1),title:t,order:i}})}
+function noteSecs(){return S.noteSecs.slice().sort(function(a,b){return a.order-b.order})}
+function linkify(t){return esc(t).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')}
+function vNotes(){
+  var q=(ui.noteQ||'').trim().toLowerCase(),secs=noteSecs();
+  var match=function(n){return !q||(n.title+' '+n.body).toLowerCase().indexOf(q)>=0};
+  var byS=function(id){return S.notes.filter(function(n){return n.sec===id&&match(n)}).sort(function(a,b){return (b.pin?1:0)-(a.pin?1:0)||(b.updated||'').localeCompare(a.updated||'')})};
+  var orphan=S.notes.filter(function(n){return !find(S.noteSecs,n.sec)&&match(n)});
+  var total=S.notes.filter(match).length;
+  var toc='<nav class="panel nt-toc" aria-label="목차"><div class="ph"><h2>목차</h2><button class="btn sm ghost" data-act="nt-secs">목차 고치기</button></div><ol>'+
+    secs.map(function(sc,i){var n=byS(sc.id).length;return '<li><button data-act="nt-jump" data-id="'+sc.id+'"><span class="mono">'+pad(i+1)+'</span><span class="nt-tt">'+esc(sc.title)+'</span><span class="nt-n mono">'+n+'</span></button></li>'}).join('')+
+    (orphan.length?'<li><button data-act="nt-jump" data-id="none"><span class="mono">··</span><span class="nt-tt">목차 없음</span><span class="nt-n mono">'+orphan.length+'</span></button></li>':'')+'</ol></nav>';
+  var card=function(n){return '<article class="nt-card'+(n.pin?' pin':'')+'"><div class="nt-ch"><h3>'+esc(n.title)+'</h3><div class="t-btns"><button class="btn sm ghost" data-act="nt-pin" data-id="'+n.id+'" aria-pressed="'+!!n.pin+'" aria-label="'+(n.pin?'중요 표시 빼기':'중요 표시')+'">'+(n.pin?'★':'☆')+'</button><button class="btn sm ghost" data-act="nt-edit" data-id="'+n.id+'">수정</button></div></div>'+
+    (n.body?'<p class="nt-body">'+linkify(n.body)+'</p>':'')+(n.link?'<a class="btn sm" href="'+esc(n.link)+'" target="_blank" rel="noopener">자료 열기</a>':'')+'</article>'};
+  var sec=function(id,title,num,list){return '<section class="nt-sec" id="nt-'+id+'"><div class="nt-sh"><h2><span class="mono">'+num+'</span>'+esc(title)+'</h2><button class="btn sm ghost" data-act="nt-new" data-sec="'+id+'">'+ic('plus')+'팁 추가</button></div>'+
+    (list.length?'<div class="nt-list">'+list.map(card).join('')+'</div>':'<p class="empty">'+(q?'찾는 내용이 없어요.':'아직 적은 팁이 없어요.')+'</p>')+'</section>'};
+  return '<div class="vh"><div><h1>학습 노트</h1><p>학습 방법과 꿀팁을 목차별로 모아 둡니다'+(S.notes.length?' · 팁 '+S.notes.length+'개':'')+'</p></div><button class="btn primary" data-act="nt-new">'+ic('plus')+'팁 추가</button></div>'+
+    '<div class="nt-search"><input type="search" id="nt-q" value="'+esc(ui.noteQ||'')+'" placeholder="노트에서 찾기 (제목·내용)" aria-label="노트에서 찾기">'+(q?'<span class="help">'+total+'개 찾음</span>':'')+'</div>'+
+    '<div class="nt-wrap">'+toc+'<div class="nt-main">'+secs.map(function(sc,i){return sec(sc.id,sc.title,pad(i+1),byS(sc.id))}).join('')+(orphan.length?sec('none','목차 없음','··',orphan):'')+'</div></div>';
+}
+function noteSheet(n,secId){
+  var isNew=!n,secs=noteSecs();n=n||{title:'',body:'',link:'',sec:secId||(secs[0]&&secs[0].id)||''};
+  sheet(isNew?'팁 추가':'팁 수정',
+    '<label class="f"><span>목차</span><select id="nt-sec" name="sec">'+secs.map(function(sc,i){return '<option value="'+sc.id+'"'+(sc.id===n.sec?' selected':'')+'>'+pad(i+1)+' '+esc(sc.title)+'</option>'}).join('')+'</select></label>'+
+    '<label class="f"><span>제목</span><input type="text" id="nt-title" name="title" value="'+esc(n.title)+'" placeholder="예: 막히는 마디는 리듬을 바꿔서 연습" autocomplete="off"></label>'+
+    '<label class="f"><span>내용</span><textarea id="nt-body" name="body" rows="7" placeholder="방법, 순서, 주의할 점을 자유롭게 적어 두세요. 주소를 적으면 링크가 됩니다.">'+esc(n.body||'')+'</textarea></label>'+
+    '<label class="f"><span>자료 링크 (선택)</span><input type="url" id="nt-link" name="link" value="'+esc(n.link||'')+'" placeholder="영상, 글, 강의 주소" autocomplete="off" inputmode="url"></label>'+
+    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="nt-del" data-id="'+n.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">저장</button></div>',
+    function(fd){
+      var t=(fd.get('title')||'').trim();if(!t)return ferr('제목을 입력하세요.');
+      var link=(fd.get('link')||'').trim();if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
+      var o=isNew?{id:uid(),pin:false}:n;o.title=t;o.body=(fd.get('body')||'').trim();o.link=link;o.sec=fd.get('sec')||'';o.updated=new Date().toISOString();
+      if(isNew)S.notes.push(o);
+      save();closeSheet();ui.view==='notes'?render():(location.hash='notes');toast(isNew?'팁을 적어 뒀어요.':'저장했어요.');
+    });
+}
+function noteSecsSheet(){
+  var secs=noteSecs();
+  sheet('목차 고치기',
+    '<label class="f"><span>목차 (한 줄에 하나씩, 위에서부터 순서)</span><textarea id="nt-secs" name="secs" rows="9">'+esc(secs.map(function(x){return x.title}).join('\n'))+'</textarea></label>'+
+    '<p class="help">이름을 바꿔도 안의 팁은 그대로 남아요. 줄을 지우면 그 목차의 팁은 "목차 없음"으로 옮겨집니다.</p>'+
+    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span><button class="btn primary">저장</button></div>',
+    function(fd){
+      var lines=String(fd.get('secs')||'').split('\n').map(function(x){return x.trim()}).filter(Boolean).slice(0,40);
+      if(!lines.length)return ferr('목차를 하나 이상 적어 주세요.');
+      var old=noteSecs(),used=Object.create(null),out=[];
+      lines.forEach(function(t,i){var m=null;old.forEach(function(x){if(!m&&x.title===t&&!used[x.id])m=x});
+        if(!m&&old[i]&&!used[old[i].id]&&lines.indexOf(old[i].title)<0)m=old[i]; /* 같은 자리의 이름만 바꾼 경우 */
+        var id=m?m.id:uid();used[id]=1;out.push({id:id,title:t,order:i})});
+      S.noteSecs=out;save();closeSheet();render();toast('목차를 저장했어요.');
+    });
+}
 function routinePanel(td){
   var list=S.routines.filter(function(r){return rtOn(r,td)}),off=S.routines.length-list.length,done=list.filter(function(r){return rtDone(r,td)}).length;
   var rows=list.map(function(r){
@@ -1388,7 +1474,7 @@ function routinePanel(td){
         :'<p class="empty">매일 꾸준히 하는 간단한 업무와 학습을 적어 두세요. 체크는 날마다 새로 시작합니다.</p>'))+
     (function(){var left=RT_PRESETS.map(function(x,i){return [x,i]}).filter(function(a){return !S.routines.some(function(r){return r.title===a[0][0]})});
       return left.length?'<div class="rt-presets">'+left.map(function(a){return '<button class="btn sm" data-act="rt-preset" data-i="'+a[1]+'">+ '+a[0][0]+'</button>'}).join('')+'</div>':''})()+
-    (off?'<p class="help" style="margin-top:8px">오늘 쉬는 항목 '+off+'개는 숨겨 두었어요.</p>':(list.length?'<p class="help" style="margin-top:8px">날마다 새로 체크합니다. 연속으로 한 날은 이름 아래에 표시돼요.</p>':''))+'</section>';
+    (off?'<p class="help" style="margin-top:8px">오늘 쉬는 항목 '+off+'개는 숨겨 두었어요.</p>':(list.length?'<p class="help" style="margin-top:8px">날마다 새로 체크합니다. 연속으로 한 날은 이름 아래에 표시돼요.</p>':''))+'<a class="nt-entry" href="#notes">학습 방법·꿀팁은 <b>학습 노트</b>에 모아 두세요 ›</a>'+'</section>';
 }
 function rtSheet(r){
   var isNew=!r;r=r||{title:'',kind:'learn',note:'',link:'',days:[]};
@@ -1761,16 +1847,16 @@ function drawCharts(){
 }
 function render(){
   var links=VIEWS.map(function(v){return '<a href="#'+v[0]+'"'+(ui.view===v[0]?' aria-current="page"':'')+'>'}),
-      nav=VIEWS.map(function(v,i){return links[i]+v[1]+'</a>'}).join('')+'<a href="#compass"'+(ui.view==='compass'?' aria-current="page"':'')+'>나의 기준</a>',
+      nav=VIEWS.map(function(v,i){return links[i]+v[1]+'</a>'}).join('')+'<a href="#notes"'+(ui.view==='notes'?' aria-current="page"':'')+'>학습 노트</a><a href="#compass"'+(ui.view==='compass'?' aria-current="page"':'')+'>나의 기준</a>',
       tabs=VIEWS.map(function(v,i){return links[i]+ic(v[0])+'<span>'+v[1]+'</span></a>'}).join('');
   $('#nav').innerHTML=nav;$('#tabs').innerHTML=tabs;
-  var f={today:vToday,calendar:vCalendar,studio:vStudio,piano:vPiano,stats:vStats,compass:vCompass}[ui.view];
+  var f={today:vToday,calendar:vCalendar,studio:vStudio,piano:vPiano,stats:vStats,compass:vCompass,notes:vNotes}[ui.view];
   $('#view').innerHTML=f();
   drawCharts();tickUI();
 }
 function route(){
   var h=(location.hash||'').replace('#','');
-  var nv=h==='compass'||VIEWS.some(function(v){return v[0]===h})?h:'today';
+  var nv=h==='compass'||h==='notes'||VIEWS.some(function(v){return v[0]===h})?h:'today';
   if(nv!=='piano')metroStop();
   var changed=nv!==ui.view;ui.view=nv;render();if(changed)window.scrollTo(0,0);
 }
@@ -1950,6 +2036,13 @@ ACT['sub-toggle']=function(b){
 };
 ACT['proj-subs']=function(b){var p=find(S.projects,b.dataset.id);if(p)projSubsSheet(p)};
 ACT['piece-subs']=function(b){var p=find(S.pieces,b.dataset.id);if(p)projSubsSheet(p)};
+ACT['nt-new']=function(b){noteSheet(null,b.dataset.sec)};
+ACT['nt-edit']=function(b){var n=find(S.notes,b.dataset.id);if(n)noteSheet(n)};
+ACT['nt-del']=function(b){closeSheet();withUndo('팁을 지웠어요.',function(){S.notes=S.notes.filter(function(n){return n.id!==b.dataset.id})})};
+ACT['nt-pin']=function(b){var n=find(S.notes,b.dataset.id);if(!n)return;n.pin=!n.pin;save();render()};
+ACT['nt-secs']=function(){noteSecsSheet()};
+ACT['nt-jump']=function(b){var el=document.getElementById('nt-'+b.dataset.id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})};
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='nt-q'){ui.noteQ=e.target.value;var pos=e.target.selectionStart;render();var q=$('#nt-q');if(q){q.focus();try{q.setSelectionRange(pos,pos)}catch(x){}}}});
 ACT['rt-new']=function(){rtSheet(null)};
 ACT['rt-edit']=function(b){var r=find(S.routines,b.dataset.id);if(r)rtSheet(r)};
 ACT['rt-preset']=function(b){var x=RT_PRESETS[+b.dataset.i];if(!x)return;S.routines.push({id:uid(),title:x[0],kind:x[1],note:'',link:'',days:[]});save();render();toast('“'+x[0]+'”을 추가했어요.')};
@@ -2135,6 +2228,8 @@ function mergeStates(base,local,remote){
   },{conf:conf,label:function(p){return '연습곡 “'+p.title+'”'}});
   out.days=mergeList(B.days,local.days||[],remote.days||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push(fmtShort(m.id)+' 오늘의 계획');return m},{conf:conf,label:function(d){return fmtShort(d.id)+' 오늘의 계획'}});
   (function(){var c={hit:false};out.compass=mergeObj(isObj(B.compass)?B.compass:null,isObj(local.compass)?local.compass:compassDefaults(),isObj(remote.compass)?remote.compass:compassDefaults(),c);if(c.hit)conf.push('나의 기준')})();
+  out.noteSecs=mergeList(B.noteSecs,local.noteSecs||[],remote.noteSecs||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push('노트 목차 “'+m.title+'”');return m},{conf:conf,label:function(x){return '노트 목차 “'+x.title+'”'}});
+  out.notes=mergeList(B.notes,local.notes||[],remote.notes||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push('노트 “'+m.title+'”');return m},{conf:conf,label:function(x){return '노트 “'+x.title+'”'}});
   out.routines=mergeList(B.routines,local.routines||[],remote.routines||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push('데일리 “'+m.title+'”');return m},{conf:conf,label:function(r){return '데일리 “'+r.title+'”'}});
   out.maybe=mergeList(B.maybe,local.maybe||[],remote.maybe||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push('되면 하기 “'+m.title+'”');return m},{conf:conf,label:function(m){return '되면 하기 “'+m.title+'”'}});
   /* 설정: 요일 색은 요일별로 따로 합친다 */
