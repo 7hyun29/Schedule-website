@@ -323,12 +323,24 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .blk-row{display:grid;gap:6px}
 .blk-row+.blk-row{margin-top:12px}
 .blks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.blk{height:56px;border-radius:9px;border:1px dashed #5a5668;padding:0 8px;font-size:12px;font-weight:500;color:var(--ink-2);display:flex;align-items:center;justify-content:center;text-align:center}
-.blk span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.35}
+.blk{position:relative;min-height:64px;border-radius:9px;border:1px dashed #5a5668;font-size:12px;font-weight:500;color:var(--ink-2);display:flex;flex-direction:column;overflow:hidden;--c:var(--prod);--ci:#12101f}
+.blk.piano{--c:var(--piano);--ci:#1c1403} .blk.job{--c:var(--job);--ci:#06140f} .blk.etc{--c:var(--etc);--ci:#121117}
+.blk-fill{position:absolute;inset:0 auto 0 0;width:var(--p,0%);background:var(--c);opacity:.32;transition:width .25s ease}
+.blk.on .blk-fill{opacity:1}
+.blk-t{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 6px;text-align:center;color:inherit;width:100%}
+.blk-t span:first-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.35}
+.blk-c{font-size:11px;opacity:.8}
 .blk:hover{border-color:var(--ink-2);color:var(--ink)}
-.blk.empty{color:var(--ink-3);font-size:18px;opacity:.6}
-.blk.on{border:0;font-weight:600;background:var(--prod);color:#12101f}
-.blk.on.piano{background:var(--piano);color:#1c1403} .blk.on.job{background:var(--job);color:#06140f} .blk.on.etc{background:var(--etc);color:#121117}
+.blk.on{border:1px solid transparent;font-weight:600;color:var(--ci)}
+.blk-s{position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:0 6px 8px}
+.blk-sq{width:18px;height:18px;border-radius:4px;border:1.5px dashed #6a6679;background:rgba(0,0,0,.15)}
+.blk-sq:hover{border-color:var(--ink)}
+.blk-sq.on{border:1.5px solid var(--c);background:var(--c)}
+.blk.on .blk-sq{border-color:rgba(0,0,0,.35)} .blk.on .blk-sq.on{background:rgba(0,0,0,.28);border-color:transparent}
+.blk-add{position:relative;align-self:center;font-size:11px;color:var(--ink-3);padding:0 6px 8px}
+.blk-add:hover{color:var(--ink)}
+.blk.on .blk-add{color:var(--ci);opacity:.7}
+.blk.empty{color:var(--ink-3);font-size:18px;opacity:.6;align-items:center;justify-content:center}
 .maybe{display:grid}
 .maybe li{display:flex;align-items:center;gap:6px;border-bottom:1px solid #2a2833}
 .maybe li:last-child{border-bottom:0}
@@ -1274,7 +1286,7 @@ function blocksPanel(td){
   var row=function(name,list,cat){
     var cells='';
     for(var i=0;i<GOAL_MAX;i++){var g=list[i];
-      cells+=g?'<button class="blk '+g.cat+(g.done?' on':'')+'" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+', '+(g.done?'달성. 눌러서 취소':'아직. 눌러서 달성으로 표시')+'"><span>'+esc(g.title)+'</span></button>'
+      cells+=g?blkCell(g,td)
         :'<button class="blk empty" data-act="goal-pick" aria-label="'+name+' 빈 칸, 눌러서 목표 고르기">+</button>'}
     var n=list.filter(function(g){return g.done}).length;
     return '<div class="blk-row"><div class="g-gh"><span>'+name+'</span><span class="mono">'+n+' / '+list.length+'</span></div><div class="blks">'+cells+'</div></div>';
@@ -1282,7 +1294,19 @@ function blocksPanel(td){
   var w=gs.filter(function(g){return !isPianoGoal(g)}),k=gs.filter(isPianoGoal),done=gs.filter(function(g){return g.done}).length;
   return '<section class="panel"><div class="ph"><h2>달성 블록</h2><span class="mono" style="color:var(--ink-2);font-size:13px">'+done+' / '+gs.length+'</span></div>'+
     row('작업 목표',w,'prod')+row('건반 연습',k,'piano')+
-    '<p class="help" style="margin-top:10px">목표를 달성하면 칸을 눌러 색칠하세요. 빈 칸을 누르면 목표를 고를 수 있어요.</p></section>';
+    '<p class="help" style="margin-top:10px">작은 칸은 세부 목표예요. 하나씩 누르면 블록이 그만큼 차오르고, 다 채우면 목표가 달성됩니다. 목표 이름을 누르면 바로 달성으로 칠할 수 있어요.</p></section>';
+}
+function blkCell(g,td){
+  var so=subOwner(g),subs=so.o.subs||[],n=subs.filter(function(x){return x.done}).length,pct=g.done?100:(subs.length?Math.round(n/subs.length*100):0);
+  var sq=subs.map(function(x){return '<button class="blk-sq'+(x.done?' on':'')+'" data-act="sub-toggle" data-kind="'+(so.kind||'goal')+'" data-id="'+so.id+'" data-date="'+td+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" title="'+esc(x.text)+'" aria-label="세부 목표 '+esc(x.text)+', '+(x.done?'완료. 눌러서 취소':'눌러서 완료')+'"></button>'}).join('');
+  return '<div class="blk '+g.cat+(g.done?' on':'')+(subs.length?' has-subs':'')+'" style="--p:'+pct+'%"><i class="blk-fill" aria-hidden="true"></i>'+
+    '<button class="blk-t" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+', '+(g.done?'달성. 눌러서 취소':'아직. 눌러서 달성으로 표시')+'"><span>'+esc(g.title)+'</span>'+(subs.length?'<span class="blk-c mono">'+n+'/'+subs.length+'</span>':'')+'</button>'+
+    (subs.length?'<div class="blk-s">'+sq+'</div>':'<button class="blk-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부</button>')+'</div>';
+}
+/* 세부 목표를 다 채우면 오늘 목표를 달성으로, 하나라도 풀면 다시 진행 중으로 */
+function syncGoalsWithSubs(){
+  var d=dayRec(today());if(!d)return;
+  d.goals.forEach(function(g){var subs=subOwner(g).o.subs||[];if(!subs.length)return;var all=subs.every(function(x){return x.done});if(all&&!g.done)g.done=true;else if(!all&&g.done&&g.autoDone)g.done=false;g.autoDone=all?true:(g.done?g.autoDone:false)});
 }
 function mbMeta(m){
   var r=m.ref||{},x;
@@ -1872,13 +1896,15 @@ window.addEventListener('pagehide',metroStop);
 
 /* 오늘의 계획 동작 */
 ACT['goal-pick']=function(b){goalPickSheet(b.dataset.date)};
-ACT['goal-toggle']=function(b){var d=dayRec(today());if(!d)return;var g=find(d.goals,b.dataset.id);if(!g)return;g.done=!g.done;save();render();
+ACT['goal-toggle']=function(b){var d=dayRec(today());if(!d)return;var g=find(d.goals,b.dataset.id);if(!g)return;g.done=!g.done;g.autoDone=false;save();render();
   var nb=document.querySelector('[data-act="goal-toggle"][data-id="'+g.id+'"]');if(nb)nb.focus();if(g.done&&d.goals.every(function(x){return x.done}))toast('오늘의 목표 3가지를 다 끝냈어요.')};
 ACT['goal-detail']=function(b){goalDetailSheet(b.dataset.date||today(),b.dataset.id)};
 ACT['goal-remove']=function(b){closeSheet();withUndo('목표에서 뺐어요.',function(){var d=dayRec(b.dataset.date);if(d)d.goals=d.goals.filter(function(g){return g.id!==b.dataset.id})})};
 ACT['sub-toggle']=function(b){
   var o=b.dataset.kind==='proj'?find(S.projects,b.dataset.id):b.dataset.kind==='piece'?find(S.pieces,b.dataset.id):b.dataset.kind==='maybe'?find(S.maybe,b.dataset.id):(function(){var d=dayRec(b.dataset.date);return d?find(d.goals,b.dataset.id):null})();
-  if(!o||!o.subs)return;var x=find(o.subs,b.dataset.sub);if(!x)return;x.done=!x.done;save();render();
+  if(!o||!o.subs)return;var x=find(o.subs,b.dataset.sub);if(!x)return;x.done=!x.done;
+  var td=today(),dd=dayRec(td),before=dd?dd.goals.filter(function(g){return g.done}).length:0;syncGoalsWithSubs();var after=dd?dd.goals.filter(function(g){return g.done}).length:0;
+  save();render();if(after>before)toast('세부 목표를 다 채워서 목표를 달성했어요.');
   var nb=document.querySelector('[data-act="sub-toggle"][data-id="'+b.dataset.id+'"][data-sub="'+b.dataset.sub+'"]');if(nb)nb.focus();
 };
 ACT['proj-subs']=function(b){var p=find(S.projects,b.dataset.id);if(p)projSubsSheet(p)};
