@@ -804,7 +804,7 @@ function normalize(o){
       if(m.done&&m.doneAt&&m.doneAt<addD(today(),-60))return; /* 오래전에 끝낸 항목은 정리 */
       b.maybe.push(m);
     });
-    if(isObj(o.settings)){var bg=Math.round(+o.settings.blockGoal),bm=Math.round(+o.settings.blockMin);if(bg>=1&&bg<=8)b.settings.blockGoal=bg;if(bm>=5&&bm<=240)b.settings.blockMin=bm}
+    if(isObj(o.settings)){var bg=Math.round(+o.settings.blockGoal),bm=Math.round(+o.settings.blockMin);if(bg>=1&&bg<=8)b.settings.blockGoal=bg;if(bm>=5&&bm<=240)b.settings.blockMin=bm;if(Array.isArray(o.settings.seeded))b.settings.seeded=o.settings.seeded.filter(function(x){return typeof x==='string'}).slice(0,50)}
     /* 예전에 목표·되면 하기에 따로 적은 세부 목표를 연결된 프로젝트·연습곡으로 옮긴다 (한 번만, 같은 문장은 합침) */
     (function(){
       var src=function(r){var m,x;if(!isObj(r))return null;if(r.type==='maybe'&&(m=find(b.maybe,r.id)))r=m.ref;if(!isObj(r))return null;
@@ -1425,6 +1425,12 @@ function vNotes(){
   return '<div class="vh"><div><h1>학습 노트</h1><p>학습 방법과 꿀팁을 목차별로 모아 둡니다'+(S.notes.length?' · 팁 '+S.notes.length+'개':'')+'</p></div><button class="btn primary" data-act="nt-new">'+ic('plus')+'팁 추가</button></div>'+
     '<div class="nt-search"><input type="search" id="nt-q" value="'+esc(ui.noteQ||'')+'" placeholder="노트에서 찾기 (제목·내용)" aria-label="노트에서 찾기">'+(q?'<span class="help">'+total+'개 찾음</span>':'')+'</div>'+
     '<div class="nt-wrap">'+toc+'<div class="nt-main">'+secs.map(function(sc,i){return sec(sc.id,sc.title,pad(i+1),byS(sc.id))}).join('')+(orphan.length?sec('none','목차 없음','··',orphan):'')+'</div></div>';
+}
+function seedTips(){
+  var done=S.settings.seeded||[];if(done.indexOf('feynman')>=0)return;
+  if(!find(S.notes,'tip-feynman')){var sec=find(S.noteSecs,'ns7')||noteSecs()[0];
+    S.notes.push({id:'tip-feynman',sec:sec?sec.id:'',title:'파인만 기법 4단계',body:"1단계 · 배우고 싶은 개념을 고르고 종이에 적는다\n무엇을 제대로 알고 싶은지 구체적으로 정하고, 종이나 노트 맨 위에 적는 것부터 시작한다.\n\n2단계 · 초등학생도 알아듣게 풀어서 설명한다\n배경지식이 없는 12살 아이도 이해할 만큼 쉬운 말로 쓴다. 전문 용어와 어려운 표현은 최대한 빼고 내 언어로 적는다.\n\n3단계 · 막히는 곳을 찾아 다시 공부한다\n설명하다가 막히거나 말이 안 나오는 부분이 내 지식의 구멍이다. 원래 자료(교과서, 강의, 논문 등)로 돌아가 그 부분만 집중해서 다시 공부하고, 내 말로 설명을 보충한다.\n\n4단계 · 설명을 다듬고 실제로 설명해 본다\n설명을 더 짧고 단순하고 명확하게 고치고, 나만의 비유나 예시를 만든다. 자신 있게 설명할 수 있을 때까지 1~4단계를 반복한다.\n실제로 다른 사람에게 설명하거나 발표·토론을 해 보고, 반응과 피드백을 바탕으로 부족한 부분을 다시 채운다.",link:'',pin:true,updated:new Date().toISOString()})}
+  S.settings.seeded=done.concat(['feynman']);save();
 }
 function noteSheet(n,secId){
   var isNew=!n,secs=noteSecs();n=n||{title:'',body:'',link:'',sec:secId||(secs[0]&&secs[0].id)||''};
@@ -2435,7 +2441,7 @@ window.addEventListener('online',function(){if(sync.user&&meta.dirty)pushSoon(50
 
 /* ---------- 시작 ---------- */
 $('#brand-icon').src=$('#app-icon').href;$('#touch-icon').href=$('#app-icon').href;
-S=load();T();applyPt();
+S=load();T();applyPt();seedTips();
 /* 합칠 때의 기준: 올리지 못한 변경이 있으면 저장해 둔 기준을, 없으면 지금 상태를 기준으로 삼는다 */
 if(meta.uid){if(meta.dirty)sync.lastStr=readBase();else setBase(cloudStr())}
 if(topUpSeries())save();
