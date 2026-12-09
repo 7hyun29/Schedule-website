@@ -215,7 +215,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .t-btns{display:flex;gap:8px;flex-wrap:wrap}
 .t-set{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--ink-2);flex-wrap:wrap}
 .t-set input{width:58px}
-select,input[type=text],input[type=number],input[type=date],input[type=time],textarea{background:#0f0e14;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px;width:100%;max-width:100%}
+select,input[type=text],input[type=url],input[type=number],input[type=date],input[type=time],textarea{background:#0f0e14;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px;width:100%;max-width:100%}
 select:focus,input:focus,textarea:focus{border-color:var(--ink-2);outline:0}
 textarea{min-height:84px;resize:vertical;line-height:1.5}
 .step{display:flex;gap:6px;align-items:center}
@@ -341,6 +341,18 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .maybe li.done .mb-title{color:var(--ink-3);text-decoration:line-through}
 .maybe .dot{margin-right:4px}
 .picks{display:grid;gap:6px}
+.rt{display:flex!important;align-items:center;gap:6px}
+.rt-main{flex:1;min-width:0;display:grid;padding:8px 0;text-align:left}
+.rt-title{overflow-wrap:anywhere}
+.rt.done .rt-title{color:var(--ink-3);text-decoration:line-through}
+.rt-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12px;color:var(--ink-2)}
+.rt-kind{padding:0 7px;border-radius:99px;background:var(--raised);color:var(--ink-2);line-height:1.7}
+.rt-kind.learn{background:rgba(120,170,255,.16);color:#a9c6ff}
+.rt-kind.culture{background:var(--piano-wash);color:var(--piano-ink)}
+.rt-kind.work{background:var(--etc-wash);color:var(--etc-ink)}
+.rt-note{flex-basis:100%;color:var(--ink-3);overflow-wrap:anywhere}
+.rt-link{flex:none;text-decoration:none}
+.rt-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .motto{display:grid;gap:10px;text-decoration:none;color:var(--ink)}
 .motto:hover{border-color:var(--ink-3)}
 .mt-h{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink-2)}
@@ -625,7 +637,7 @@ function ic(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+
 
 /* ---------- 상태 ---------- */
 var storageOK=true, S, ui={view:'today',calMode:'month',calCursor:today(),calSel:today(),filter:'all',openLogs:{}}, undoSnap=null, dl=null;
-function blank(){return{v:1,tasks:[],projects:[],pieces:[],series:[],days:[],maybe:[],compass:compassDefaults(),settings:{focus:25,rest:5,wdColors:['','','','','','','']},timer:null}}
+function blank(){return{v:1,tasks:[],projects:[],pieces:[],series:[],days:[],maybe:[],routines:[],compass:compassDefaults(),settings:{focus:25,rest:5,wdColors:['','','','','','','']},timer:null}}
 var SKIP_MAX=2000;
 function cleanId(x){return typeof x==='string'&&x?x:(typeof x==='number'&&isFinite(x)?String(x):'')}
 function uniqId(x,seen){var id=cleanId(x);if(!id||has(seen,id))id=uid();seen[id]=1;return id}
@@ -709,9 +721,17 @@ function normalize(o){
       d.wake=cleanTime(d.wake);
       d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,6).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);return g});
       d.blocks=(Array.isArray(d.blocks)?d.blocks:[]).filter(isObj).map(function(k){k=Object.assign({},k);k.id=uniqId(k.id,bs);if(!has(CAT,k.cat))k.cat='prod';k.min=Math.max(1,Math.min(600,Math.round(+k.min)||50));k.goal=cleanId(k.goal);k.title=k.title==null?'':String(k.title);return k});
+      d.routine=isObj(d.routine)?Object.keys(d.routine).reduce(function(a,key){if(d.routine[key]===true)a[key]=true;return a},{}):{};
       b.days.push(d);
     });
     b.days.sort(function(x,y){return x.id<y.id?-1:1});
+    var seenR=Object.create(null);
+    (Array.isArray(o.routines)?o.routines:[]).forEach(function(x){
+      if(!isObj(x))return;var r=Object.assign({},x);r.id=uniqId(r.id,seenR);r.title=String(r.title||'할 일').slice(0,200);if(!has(RT_KIND,r.kind))r.kind='learn';
+      r.note=r.note==null?'':String(r.note).slice(0,300);r.link=typeof r.link==='string'&&/^https?:\/\//i.test(r.link)?r.link.slice(0,1000):'';
+      r.days=(Array.isArray(r.days)?r.days:[]).map(Number).filter(function(n,i,a){return n>=0&&n<=6&&n%1===0&&a.indexOf(n)===i});if(r.days.length===7)r.days=[];
+      b.routines.push(r);
+    });
     var seenM=Object.create(null);
     (Array.isArray(o.maybe)?o.maybe:[]).forEach(function(x){
       if(!isObj(x))return;
@@ -1271,6 +1291,58 @@ function mbMeta(m){
   if(r.type==='task'&&(x=find(S.tasks,r.id)))return '<span class="mb-meta">'+CAT[x.cat]+' 일정 · '+fmtShort(x.date)+'</span>';
   return '';
 }
+/* ---------- 데일리 인사이트 & 컬처 (매일 하는 간단 업무·학습) ---------- */
+var RT_KIND={learn:'학습',culture:'컬처',work:'업무'};
+var RT_PRESETS=[['영어 회화 학습','learn'],['장르별 음악 듣기','culture'],['이메일 정리','work']];
+function rtOn(r,date){return !r.days||!r.days.length||r.days.indexOf(pd(date).getDay())>=0}
+function rtDone(r,date){var d=dayRec(date);return !!(d&&d.routine&&d.routine[r.id])}
+function rtStreak(r){
+  var td=today(),n=0,dd=td,g=0;
+  if(!rtDone(r,td))dd=addD(td,-1); /* 오늘 아직 안 했으면 어제까지의 연속 기록을 센다 */
+  while(g++<400){
+    if(!rtOn(r,dd)){dd=addD(dd,-1);continue}
+    if(!rtDone(r,dd))break;
+    n++;dd=addD(dd,-1);
+  }
+  return n;
+}
+function rtDaysText(r){if(!r.days||!r.days.length||r.days.length===7)return '매일';return r.days.slice().sort(function(a,b){return ((a+6)%7)-((b+6)%7)}).map(function(i){return WD[i]}).join('·')}
+function routinePanel(td){
+  var list=S.routines.filter(function(r){return rtOn(r,td)}),off=S.routines.length-list.length,done=list.filter(function(r){return rtDone(r,td)}).length;
+  var rows=list.map(function(r){
+    var dn=rtDone(r,td),st=rtStreak(r),meta=[RT_KIND[r.kind]];
+    if(r.days&&r.days.length&&r.days.length<7)meta.push(rtDaysText(r));
+    if(st>=2)meta.push('연속 '+st+'일');
+    return '<li class="rt'+(dn?' done':'')+'"><button class="mb-check" data-act="rt-toggle" data-id="'+r.id+'" aria-pressed="'+dn+'" aria-label="'+esc(r.title)+' '+(dn?'완료 취소':'오늘 완료로 표시')+'">'+(dn?ic('done'):'')+'</button>'+
+      '<button class="rt-main" data-act="rt-edit" data-id="'+r.id+'"><span class="rt-title">'+esc(r.title)+'</span><span class="rt-meta"><span class="rt-kind '+r.kind+'">'+RT_KIND[r.kind]+'</span>'+esc(meta.slice(1).join(' · '))+(r.note?'<span class="rt-note">'+esc(r.note)+'</span>':'')+'</span></button>'+
+      (r.link?'<a class="btn sm ghost rt-link" href="'+esc(r.link)+'" target="_blank" rel="noopener" aria-label="'+esc(r.title)+' 열기">열기</a>':'')+'</li>';
+  }).join('');
+  return '<section class="panel"><div class="ph"><h2>데일리 인사이트 &amp; 컬처'+(list.length?'<span class="count">'+done+'/'+list.length+'</span>':'')+'</h2><button class="btn sm ghost" data-act="rt-new">'+ic('plus')+'추가</button></div>'+
+    (list.length?'<ul class="maybe rts">'+rows+'</ul>'
+      :(S.routines.length?'<p class="empty">오늘은 정해 둔 항목이 없어요.</p>'
+        :'<p class="empty">매일 꾸준히 하는 간단한 업무와 학습을 적어 두세요. 체크는 날마다 새로 시작합니다.</p><div class="rt-presets">'+RT_PRESETS.map(function(x,i){return '<button class="btn sm" data-act="rt-preset" data-i="'+i+'">+ '+x[0]+'</button>'}).join('')+'</div>'))+
+    (off?'<p class="help" style="margin-top:8px">오늘 쉬는 항목 '+off+'개는 숨겨 두었어요.</p>':(list.length?'<p class="help" style="margin-top:8px">날마다 새로 체크합니다. 연속으로 한 날은 이름 아래에 표시돼요.</p>':''))+'</section>';
+}
+function rtSheet(r){
+  var isNew=!r;r=r||{title:'',kind:'learn',note:'',link:'',days:[]};
+  var dd=r.days&&r.days.length?r.days:[0,1,2,3,4,5,6];
+  sheet(isNew?'데일리 항목 추가':'데일리 항목 수정',
+    '<label class="f"><span>할 일</span><input type="text" id="rt-title" name="title" value="'+esc(r.title)+'" placeholder="예: 영어 회화 학습" autocomplete="off"></label>'+
+    '<fieldset class="f"><legend>분류</legend>'+segRadio('kind',[['learn','학습'],['culture','컬처'],['work','업무']],r.kind)+'</fieldset>'+
+    '<fieldset class="f"><legend>하는 요일</legend><div class="checks">'+[1,2,3,4,5,6,0].map(function(i){return '<label><input type="checkbox" name="days" id="rt-d'+i+'" value="'+i+'"'+(dd.indexOf(i)>=0?' checked':'')+'><span>'+WD[i]+'</span></label>'}).join('')+'</div></fieldset>'+
+    '<label class="f"><span>메모 (선택)</span><input type="text" id="rt-note" name="note" value="'+esc(r.note||'')+'" placeholder="예: 오늘은 재즈 · 15분" autocomplete="off"></label>'+
+    '<label class="f"><span>링크 (선택)</span><input type="url" id="rt-link" name="link" value="'+esc(r.link||'')+'" placeholder="AI 결과물, 플레이리스트, 메일함 주소" autocomplete="off" inputmode="url"></label>'+
+    '<p class="help">링크를 넣으면 오늘 화면에 열기 버튼이 생겨요. 예약해 둔 AI 작업의 결과 페이지를 넣어 두면 편합니다.</p>'+
+    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="rt-del" data-id="'+r.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">저장</button></div>',
+    function(fd){
+      var t=(fd.get('title')||'').trim();if(!t)return ferr('할 일을 입력하세요.');
+      var days=fd.getAll('days').map(Number);if(!days.length)return ferr('하는 요일을 하루 이상 고르세요.');
+      var link=(fd.get('link')||'').trim();if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
+      var o=isNew?{id:uid()}:r;o.title=t;o.kind=fd.get('kind')||'learn';o.note=(fd.get('note')||'').trim();o.link=link;o.days=days.length===7?[]:days;
+      if(isNew)S.routines.push(o);
+      save();closeSheet();render();toast(isNew?'데일리 항목을 추가했어요.':'저장했어요.');
+    });
+}
 function maybePanel(td){
   var list=S.maybe.filter(function(m){return !m.done||m.doneAt===td});
   return '<section class="panel"><div class="ph"><h2>되면 하기<span class="count">'+list.filter(function(m){return !m.done}).length+'</span></h2><button class="btn sm ghost" data-act="maybe-new">'+ic('plus')+'추가</button></div>'+
@@ -1500,7 +1572,7 @@ function vToday(){
     '<div class="vh"><div><h1>'+fmtDay(td)+'</h1><p>'+sum+'</p></div><button class="btn primary" data-act="new-task">'+ic('plus')+'일정 추가</button></div>'+
     '<div class="strip">'+strip+'</div>'+
     '<div class="grid2"><div class="stack">'+
-      mottoCard()+wakeCard(td)+goalsPanel(td)+blocksPanel(td)+maybePanel(td)+
+      mottoCard()+wakeCard(td)+goalsPanel(td)+blocksPanel(td)+routinePanel(td)+maybePanel(td)+
       '<section class="panel"><div class="ph"><h2>고정 일정<span class="count">'+(fixed.length+it.dl.length)+'</span></h2><button class="btn sm ghost" data-act="new-task" data-date="'+td+'">'+ic('plus')+'추가</button></div>'+
         (fixed.length||it.dl.length?'<ul class="tasks">'+it.dl.map(dlRow).join('')+fixed.map(function(t){return taskRow(t)}).join('')+'</ul>':'<p class="empty">오늘은 정해진 일정이 없어요.</p>')+'</section>'+
       (late.length?'<section class="panel"><div class="ph"><h2>밀린 일정<span class="count">'+late.length+'</span></h2></div><ul class="tasks">'+late.map(function(t){return taskRow(t,true)}).join('')+'</ul></section>':'')+
@@ -1808,6 +1880,12 @@ ACT['sub-toggle']=function(b){
 };
 ACT['proj-subs']=function(b){var p=find(S.projects,b.dataset.id);if(p)projSubsSheet(p)};
 ACT['piece-subs']=function(b){var p=find(S.pieces,b.dataset.id);if(p)projSubsSheet(p)};
+ACT['rt-new']=function(){rtSheet(null)};
+ACT['rt-edit']=function(b){var r=find(S.routines,b.dataset.id);if(r)rtSheet(r)};
+ACT['rt-preset']=function(b){var x=RT_PRESETS[+b.dataset.i];if(!x)return;S.routines.push({id:uid(),title:x[0],kind:x[1],note:'',link:'',days:[]});save();render();toast('“'+x[0]+'”을 추가했어요.')};
+ACT['rt-del']=function(b){closeSheet();withUndo('데일리 항목을 지웠어요.',function(){S.routines=S.routines.filter(function(r){return r.id!==b.dataset.id})})};
+ACT['rt-toggle']=function(b){var td=today(),d=dayRec(td,true);if(!isObj(d.routine))d.routine={};if(d.routine[b.dataset.id])delete d.routine[b.dataset.id];else d.routine[b.dataset.id]=true;save();render();
+  var nb=document.querySelector('[data-act="rt-toggle"][data-id="'+b.dataset.id+'"]');if(nb)nb.focus()};
 ACT['maybe-new']=function(){maybeSheet(null)};
 ACT['maybe-edit']=function(b){var m=find(S.maybe,b.dataset.id);if(m)maybeSheet(m)};
 ACT['maybe-toggle']=function(b){var m=find(S.maybe,b.dataset.id);if(!m)return;m.done=!m.done;m.doneAt=m.done?today():'';save();render();var nb=document.querySelector('[data-act="maybe-toggle"][data-id="'+m.id+'"]');if(nb)nb.focus()};
@@ -1983,6 +2061,7 @@ function mergeStates(base,local,remote){
   },{conf:conf,label:function(p){return '연습곡 “'+p.title+'”'}});
   out.days=mergeList(B.days,local.days||[],remote.days||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push(fmtShort(m.id)+' 오늘의 계획');return m},{conf:conf,label:function(d){return fmtShort(d.id)+' 오늘의 계획'}});
   (function(){var c={hit:false};out.compass=mergeObj(isObj(B.compass)?B.compass:null,isObj(local.compass)?local.compass:compassDefaults(),isObj(remote.compass)?remote.compass:compassDefaults(),c);if(c.hit)conf.push('나의 기준')})();
+  out.routines=mergeList(B.routines,local.routines||[],remote.routines||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push('데일리 “'+m.title+'”');return m},{conf:conf,label:function(r){return '데일리 “'+r.title+'”'}});
   out.maybe=mergeList(B.maybe,local.maybe||[],remote.maybe||[],function(b,l,r){var c={hit:false},m=mergeObj(b,l,r,c);if(c.hit)conf.push('되면 하기 “'+m.title+'”');return m},{conf:conf,label:function(m){return '되면 하기 “'+m.title+'”'}});
   /* 설정: 요일 색은 요일별로 따로 합친다 */
   var ls=local.settings||{},rs=remote.settings||{},bs=B.settings||null,sc={hit:false};
