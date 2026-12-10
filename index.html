@@ -467,6 +467,16 @@ button.g-main:hover{background:rgba(255,255,255,.04)}
 .sub-box svg{width:14px;height:14px;color:var(--ok)}
 .sub.done .sub-box{border-color:transparent}
 .sub.done span{color:var(--ink-3);text-decoration:line-through}
+.subs.num .sub{gap:6px}
+.sub-no{flex:none;min-width:1.4em;font-size:12px;color:var(--ink-2);padding-top:2px;text-align:right}
+.sub.done .sub-no{color:var(--ink-3)}
+.sub-ro.n{padding-left:0;display:flex;gap:6px} .sub-ro.n::before{display:none}
+.pk-subs li.n{padding-left:0} .pk-subs li.n::before{display:none}
+.pk-subs li .mono{font-size:11px;color:var(--ink-3)}
+.blk-sq.nb{font:600 10px/1 var(--f-mono);color:var(--ink-2);display:grid;place-items:center}
+.blk-sq.nb.on{color:var(--ci)}
+.num-opt{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink-2);margin-top:-6px;cursor:pointer}
+.num-opt input{width:18px;height:18px;margin:0;accent-color:var(--prod)}
 .sub-add{margin:0 0 4px 48px;justify-self:start;font-size:12px;color:var(--ink-3);padding:4px 6px;border-radius:6px}
 .sub-add:hover{color:var(--ink);background:rgba(255,255,255,.05)}
 .maybe li{display:grid}
@@ -1319,7 +1329,7 @@ function pickSubsHtml(type,id,cur){
   var o=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):type==='maybe'?find(S.maybe,id):find(cur||[],id),subs;
   if(!o)return '';subs=type==='maybe'?subOwner(o).o.subs:o.subs;if(!subs||!subs.length)return '';
   var n=subs.filter(function(x){return x.done}).length,show=subs.slice(0,5);
-  return '<ul class="pk-subs" aria-label="세부 목표 '+n+'/'+subs.length+'">'+show.map(function(x){return '<li class="'+(x.done?'done':'')+'">'+esc(x.text)+'</li>'}).join('')+(subs.length>5?'<li class="more">그 밖에 '+(subs.length-5)+'개</li>':'')+'</ul>';
+  return '<ul class="pk-subs" aria-label="세부 목표 '+n+'/'+subs.length+'">'+show.map(function(x,i){var nn=subsNumFor(subs);return '<li class="'+(x.done?'done':'')+(nn?' n':'')+'">'+(nn?'<span class="mono">'+(i+1)+'.</span> ':'')+esc(x.text)+'</li>'}).join('')+(subs.length>5?'<li class="more">그 밖에 '+(subs.length-5)+'개</li>':'')+'</ul>';
 }
 /* 목표 고르기: 작업 3개, 건반 3개 */
 function goalPickSheet(date){
@@ -1355,7 +1365,7 @@ function goalPickSheet(date){
         old.forEach(function(x){if(x.ref&&x.ref.type===type&&x.ref.id===id)prev=x});
         if(type==='custom'){g=prev||find(old,id);if(g)goals.push(g);return}
         var src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.maybe,id);if(!src)return;
-        goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false,subs:prev?(prev.subs||[]):(type==='maybe'&&!linkedSrc(src)?JSON.parse(JSON.stringify(src.subs||[])).map(function(x){x.done=false;return x}):[])});
+        goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false,subs:prev?(prev.subs||[]):(type==='maybe'&&!linkedSrc(src)?JSON.parse(JSON.stringify(src.subs||[])).map(function(x){x.done=false;return x}):[]),subsNum:prev?!!prev.subsNum:(type==='maybe'&&!linkedSrc(src)?!!src.subsNum:false)});
       });
       [['newWork','prod'],['newKey','piano']].forEach(function(x){var t=(fd.get(x[0])||'').trim();if(t){var gid=uid();goals.push({id:gid,title:t,cat:x[1],ref:{type:'custom',id:gid},done:false})}});
       goals.sort(function(a,b){return (isPianoGoal(a)?1:0)-(isPianoGoal(b)?1:0)});
@@ -1388,7 +1398,8 @@ function blocksPanel(td){
 }
 function blkCell(g,td){
   var so=subOwner(g),subs=so.o.subs||[],n=subs.filter(function(x){return x.done}).length,pct=g.done?100:(subs.length?Math.round(n/subs.length*100):0);
-  var sq=subs.map(function(x){return '<button class="blk-sq'+(x.done?' on':'')+'" data-act="sub-toggle" data-kind="'+(so.kind||'goal')+'" data-id="'+so.id+'" data-date="'+td+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" title="'+esc(x.text)+'" aria-label="세부 목표 '+esc(x.text)+', '+(x.done?'완료. 눌러서 취소':'눌러서 완료')+'"></button>'}).join('');
+  var bnum=subsNumFor(subs);
+  var sq=subs.map(function(x,i){return '<button class="blk-sq'+(x.done?' on':'')+(bnum?' nb':'')+'" data-act="sub-toggle" data-kind="'+(so.kind||'goal')+'" data-id="'+so.id+'" data-date="'+td+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" title="'+esc(x.text)+'" aria-label="세부 목표 '+esc(x.text)+', '+(x.done?'완료. 눌러서 취소':'눌러서 완료')+'">'+(bnum?(i+1):'')+'</button>'}).join('');
   return '<div class="blk '+g.cat+(g.done?' on':'')+(subs.length?' has-subs':'')+'" style="--p:'+pct+'%"><i class="blk-fill" aria-hidden="true"></i>'+
     '<button class="blk-t" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+', '+(g.done?'달성. 눌러서 취소':'아직. 눌러서 달성으로 표시')+'"><span>'+esc(g.title)+'</span>'+(subs.length?'<span class="blk-c mono">'+n+'/'+subs.length+'</span>':'')+'</button>'+
     (subs.length?'<div class="blk-s">'+sq+'</div>':'<button class="blk-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부</button>')+'</div>';
@@ -1567,11 +1578,16 @@ function subsFromText(txt,old){
 }
 function subsText(subs){return (subs||[]).map(function(x){return x.text}).join('\n')}
 function subCount(subs){if(!subs||!subs.length)return '';var n=subs.filter(function(x){return x.done}).length;return '세부 '+n+'/'+subs.length}
+function subsNumFor(subs){
+  if(!subs)return false;var hit=false,chk=function(o){if(!hit&&o&&o.subs===subs&&o.subsNum)hit=true};
+  S.projects.forEach(chk);S.pieces.forEach(chk);S.maybe.forEach(chk);S.days.forEach(function(d){d.goals.forEach(chk)});return hit;
+}
+function numBox(o){return '<label class="num-opt"><input type="checkbox" name="subsNum" id="subs-num" value="1"'+(o&&o.subsNum?' checked':'')+'><span>번호 매기기 (1. 2. 3.)</span></label>'}
 function subsList(subs,kind,owner,date,live){
-  if(!subs||!subs.length)return '';
-  return '<ul class="subs">'+subs.map(function(x){
-    return live?'<li><button class="sub'+(x.done?' done':'')+'" data-act="sub-toggle" data-kind="'+kind+'" data-id="'+owner+'" data-date="'+(date||'')+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" aria-label="'+esc(x.text)+' '+(x.done?'완료 취소':'완료로 표시')+'"><i class="sub-box" aria-hidden="true">'+(x.done?ic('done'):'')+'</i><span>'+esc(x.text)+'</span></button></li>'
-      :'<li class="sub-ro"><span>'+esc(x.text)+'</span></li>';
+  if(!subs||!subs.length)return '';var num=subsNumFor(subs);
+  return '<ul class="subs'+(num?' num':'')+'">'+subs.map(function(x,i){var nb=num?'<span class="sub-no mono">'+(i+1)+'.</span>':'';
+    return live?'<li><button class="sub'+(x.done?' done':'')+'" data-act="sub-toggle" data-kind="'+kind+'" data-id="'+owner+'" data-date="'+(date||'')+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" aria-label="'+esc(x.text)+' '+(x.done?'완료 취소':'완료로 표시')+'"><i class="sub-box" aria-hidden="true">'+(x.done?ic('done'):'')+'</i>'+nb+'<span>'+esc(x.text)+'</span></button></li>'
+      :'<li class="sub-ro'+(num?' n':'')+'">'+nb+'<span>'+esc(x.text)+'</span></li>';
   }).join('')+'</ul>';
 }
 function goalDetailSheet(date,id){
@@ -1581,12 +1597,12 @@ function goalDetailSheet(date,id){
   sheet(when+' 목표 · 세부 목표',
     (custom?'<label class="f"><span>목표</span><input type="text" id="gd-title" name="title" value="'+esc(g.title)+'" autocomplete="off"></label>'
       :'<div class="f"><span>목표</span><b style="font-weight:600;overflow-wrap:anywhere">'+esc(g.title)+'</b><span class="help">'+esc(goalMeta(g))+'</span></div>')+
-    '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="gd-subs" name="subs" rows="5" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리&#10;러프 바운스해서 들어 보기">'+esc(subsText(so.o.subs))+'</textarea></label>'+
+    '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="gd-subs" name="subs" rows="5" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리&#10;러프 바운스해서 들어 보기">'+esc(subsText(so.o.subs))+'</textarea></label>'+numBox(so.o)+
     '<p class="help">'+(lp?so.name+' “'+esc(lp.name||lp.title)+'”과 같은 세부 목표예요. 여기서 고치면 '+so.name+'에도 반영됩니다.':'줄을 지우면 그 세부 목표도 빠집니다. 같은 문장은 체크 상태가 그대로 남아요.')+'</p>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><button type="button" class="btn danger" data-act="goal-remove" data-id="'+g.id+'" data-date="'+date+'">목표에서 빼기</button><span class="sp"></span><button class="btn primary">저장</button></div>',
     function(fd){
       if(custom){var t=(fd.get('title')||'').trim();if(!t)return ferr('목표를 입력하세요.');g.title=t}
-      so.o.subs=subsFromText(fd.get('subs'),so.o.subs);save();closeSheet();render();toast(lp?so.name+'에도 반영했어요.':'세부 목표를 저장했어요.');
+      so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';save();closeSheet();render();toast(lp?so.name+'에도 반영했어요.':'세부 목표를 저장했어요.');
     });
 }
 /* 작업실 프로젝트와 세부 목표 공유: 프로젝트에서 온 목표·되면 하기는 프로젝트의 세부 목표를 같이 쓴다 */
@@ -1608,10 +1624,10 @@ function projSubsHtml(p,kind){kind=kind||'proj';
 }
 function projSubsSheet(p){
   sheet((p.name||p.title)+' · 세부 목표',
-    '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="ps-subs" name="subs" rows="6" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리">'+esc(subsText(p.subs))+'</textarea></label>'+
+    '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="ps-subs" name="subs" rows="6" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리">'+esc(subsText(p.subs))+'</textarea></label>'+numBox(p)+
     '<p class="help">오늘의 목표나 되면 하기에 이 '+(p.name?'프로젝트':'연습곡')+'를 넣으면 같은 세부 목표가 보이고, 어디서 체크해도 함께 바뀝니다.</p>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span><button class="btn '+(p.name?'prod':'piano')+'">저장</button></div>',
-    function(fd){p.subs=subsFromText(fd.get('subs'),p.subs);save();closeSheet();render();toast('세부 목표를 저장했어요.')});
+    function(fd){p.subs=subsFromText(fd.get('subs'),p.subs);p.subsNum=fd.get('subsNum')==='1';save();closeSheet();render();toast('세부 목표를 저장했어요.')});
 }
 /* 되면 하기 */
 function maybeSheet(m){
@@ -1627,16 +1643,16 @@ function maybeSheet(m){
   sheet(isNew?'되면 하기 추가':'되면 하기 수정',
     from+
     '<label class="f"><span>할 일'+(isNew&&from?' (선택)':'')+'</span><input type="text" id="mb-title" name="title" value="'+esc(m.title)+'" placeholder="예: 샘플 라이브러리 정리" autocomplete="off"></label>'+
-    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="mb-subs" name="subs" rows="3" placeholder="예: 킥·베이스 정리&#10;레퍼런스 곡과 비교">'+esc(subsText(isNew?[]:subOwner(m).o.subs))+'</textarea></label>'+(!isNew&&linkedSrc(m)?'<p class="help" style="margin-top:-8px">'+linkedSrc(m).name+'과 같은 세부 목표예요. 여기서 고치면 함께 반영됩니다.</p>':'')+
+    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="mb-subs" name="subs" rows="3" placeholder="예: 킥·베이스 정리&#10;레퍼런스 곡과 비교">'+esc(subsText(isNew?[]:subOwner(m).o.subs))+'</textarea></label>'+numBox(isNew?null:subOwner(m).o)+(!isNew&&linkedSrc(m)?'<p class="help" style="margin-top:-8px">'+linkedSrc(m).name+'과 같은 세부 목표예요. 여기서 고치면 함께 반영됩니다.</p>':'')+
     '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','피아노'],['job','알바'],['etc','기타']],m.cat)+'</fieldset>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="maybe-del" data-id="'+m.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">'+(isNew?'넣기':'저장')+'</button></div>',
     function(fd){
       var t=(fd.get('title')||'').trim(),picks=fd.getAll('pick'),n=0;
-      if(!isNew){if(!t)return ferr('할 일을 입력하세요.');m.title=t;m.cat=fd.get('cat')||'prod';var so=subOwner(m);so.o.subs=subsFromText(fd.get('subs'),so.o.subs);save();closeSheet();render();toast('저장했어요.');return}
+      if(!isNew){if(!t)return ferr('할 일을 입력하세요.');m.title=t;m.cat=fd.get('cat')||'prod';var so=subOwner(m);so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';save();closeSheet();render();toast('저장했어요.');return}
       if(!t&&!picks.length)return ferr('목록에서 고르거나 할 일을 직접 적어 주세요.');
       picks.forEach(function(v){var k=v.indexOf('|'),type=v.slice(0,k),id=v.slice(k+1),src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.tasks,id);if(!src)return;
         S.maybe.push({id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:false,doneAt:''});n++});
-      if(t){S.maybe.push({id:uid(),title:t,cat:fd.get('cat')||'prod',done:false,doneAt:'',subs:subsFromText(fd.get('subs'),[])});n++}
+      if(t){S.maybe.push({id:uid(),title:t,cat:fd.get('cat')||'prod',done:false,doneAt:'',subs:subsFromText(fd.get('subs'),[]),subsNum:fd.get('subsNum')==='1'});n++}
       save();closeSheet();render();toast('되면 하기에 '+n+'개 넣었어요.');
     });
 }
