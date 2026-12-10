@@ -122,6 +122,8 @@ main{max-width:1160px;margin:0 auto;padding:24px 20px 56px}
 .tc-btns{display:flex;gap:6px;flex:none}
 .tc-close{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--prod-ink);border:1px solid #4a4290;border-radius:99px;padding:4px 11px;background:var(--prod-wash)}
 .tc-close svg{width:13px;height:13px}
+.snap{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:var(--raised);border-radius:9px;font-size:13px}
+.snap span{flex:1;min-width:200px;color:var(--ink-2)}
 .cd-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .cd-sum div{display:grid;justify-items:center;gap:2px;padding:10px 6px;border-radius:9px;background:var(--raised)}
 .cd-sum b{font-size:18px;font-weight:600}
@@ -2040,6 +2042,30 @@ function route(){
 
 /* ---------- 백업 ---------- */
 function exportText(){var o=JSON.parse(JSON.stringify(S));o.exportedAt=new Date().toISOString();o.app='studio-log';return JSON.stringify(o,null,2)}
+/* ---------- 자동 보관본 (기기 안에 최근 상태를 여러 개 남겨 둔다) ---------- */
+var SNAPKEY='studio-log-snaps',SNAP_MAX=12;
+function snapList(){try{var a=JSON.parse(localStorage.getItem(SNAPKEY)||'[]');return Array.isArray(a)?a.filter(function(x){return x&&typeof x.str==='string'}):[]}catch(e){return []}}
+function snapCounts(o){o=o||{};var n=function(k){return Array.isArray(o[k])?o[k].length:0};return {memos:n('memos'),notes:n('notes'),projects:n('projects'),pieces:n('pieces'),tasks:n('tasks'),maybe:n('maybe'),routines:n('routines')}}
+function snapTotal(c){return c.memos+c.notes+c.projects+c.pieces+c.tasks+c.maybe+c.routines}
+function takeSnap(reason,str){
+  try{
+    str=str||JSON.stringify(S);var list=snapList();
+    if(list.length&&list[list.length-1].str===str)return;
+    if(reason==='daily'&&list.some(function(x){return x.reason==='daily'&&x.day===ymd(new Date())}))return;
+    var o=parseStr(str);list.push({at:new Date().toISOString(),day:ymd(new Date()),reason:reason,counts:snapCounts(o),str:str});
+    while(list.length>SNAP_MAX)list.shift();
+    for(var tries=0;tries<SNAP_MAX;tries++){try{localStorage.setItem(SNAPKEY,JSON.stringify(list));break}catch(e){if(list.length<=1)break;list.shift()}}
+  }catch(e){}
+}
+/* 다른 기기 내용을 합친 결과 항목 수가 줄면, 합치기 전 상태를 보관해 둔다 */
+function snapIfShrinks(beforeStr,afterObj){try{var b=snapTotal(snapCounts(parseStr(beforeStr))),a=snapTotal(snapCounts(afterObj));if(a<b)takeSnap('before-merge',beforeStr)}catch(e){}}
+function snapLabel(x){var d=new Date(x.at),c=x.counts||{};return (d.getMonth()+1)+'/'+d.getDate()+' '+pad(d.getHours())+':'+pad(d.getMinutes())+' · '+({daily:'앱 열 때','before-merge':'다른 기기와 합치기 전','before-import':'불러오기 전'}[x.reason]||'보관')+' — 메모 '+(c.memos||0)+' · 노트 '+(c.notes||0)+' · 프로젝트 '+(c.projects||0)+' · 일정 '+(c.tasks||0)}
+function snapSheet(){
+  var list=snapList().slice().reverse();
+  sheet('자동 보관본',
+    '<p class="help">이 기기에 최근 상태를 '+SNAP_MAX+'개까지 남겨 둡니다. 앱을 처음 여는 때(하루 한 번)와, 다른 기기 내용을 합치면서 항목이 줄어들 때 저장돼요.</p>'+
+    (list.length?'<div class="picks">'+list.map(function(x,i){return '<div class="snap"><span>'+esc(snapLabel(x))+'</span><div class="t-btns">'+((x.counts||{}).memos?'<button type="button" class="btn sm" data-act="snap-memos" data-i="'+(list.length-1-i)+'">메모만 되살리기</button>':'')+'<button type="button" class="btn sm ghost" data-act="snap-all" data-i="'+(list.length-1-i)+'">전체 되돌리기</button></div></div>'}).join('')+'</div>':'<p class="empty">아직 보관본이 없어요.</p>'));
+}
 function backupSheet(){
   sheet('백업과 복원',
     '<p class="help">모든 일정과 기록은 이 브라우저에 자동 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 JSON으로 내보내 두세요.</p>'+
@@ -2049,7 +2075,8 @@ function backupSheet(){
     '<label class="f"><span>또는 JSON 붙여넣기</span><textarea id="f-json" name="json" placeholder="내보낸 JSON 내용을 붙여넣으세요"></textarea></label>'+
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot"><button type="button" class="btn danger" data-act="wipe">모든 기록 지우기</button><span class="sp"></span><button class="btn">불러와서 바꾸기</button></div>'+
-    '<p class="help">불러오면 지금 기록이 불러온 내용으로 바뀝니다. 바로 되돌릴 수 있습니다.</p>',
+    '<p class="help">불러오면 지금 기록이 불러온 내용으로 바뀝니다. 바로 되돌릴 수 있습니다.</p>'+
+    '<hr><div class="t-btns"><button type="button" class="btn" data-act="snaps">자동 보관본 보기 ('+snapList().length+')</button></div>',
     function(fd){
       var file=$('#f-file').files[0],txt=(fd.get('json')||'').trim();
       if(file){var r=new FileReader();r.onload=function(){importText(String(r.result))};r.onerror=function(){ferr('파일을 읽지 못했습니다. 다시 선택하세요.')};r.readAsText(file)}
@@ -2246,6 +2273,12 @@ ACT['maybe-toggle']=function(b){var m=find(S.maybe,b.dataset.id);if(!m)return;m.
 ACT['maybe-del']=function(b){closeSheet();withUndo('되면 하기에서 지웠어요.',function(){S.maybe=S.maybe.filter(function(m){return m.id!==b.dataset.id})})};
 ACT['close-day']=function(){closeDaySheet()};
 ACT['sync-day']=function(){S.curDay=clockDay();save();render();toast('오늘 날짜로 맞췄어요.')};
+ACT['snaps']=function(){snapSheet()};
+ACT['snap-memos']=function(b){var x=snapList()[+b.dataset.i],o=x&&parseStr(x.str);if(!o||!Array.isArray(o.memos))return;
+  var add=o.memos.filter(function(m){return isObj(m)&&!find(S.memos,m.id)&&!S.memos.some(function(y){return y.body===m.body&&y.title===m.title})});
+  if(!add.length){toast('되살릴 메모가 없어요. 지금 메모와 같아요.');return}
+  closeSheet();withUndo('메모 '+add.length+'개를 되살렸어요.',function(){add.forEach(function(m){S.memos.push(JSON.parse(JSON.stringify(m)))})});};
+ACT['snap-all']=function(b){var x=snapList()[+b.dataset.i],o=x&&parseStr(x.str);if(!o)return;closeSheet();takeSnap('before-import');withUndo('보관본으로 되돌렸어요.',function(){var cd=S.curDay;S=normalize(o);if(!S.curDay)S.curDay=cd;resetTimer()})};
 ACT['today-tab']=function(b){ui.todayTab=b.dataset.t;try{localStorage.setItem('studio-log-tab',ui.todayTab)}catch(e){}render();var nb=$('#tt-'+ui.todayTab);if(nb)nb.focus()};
 ACT['wake-now']=function(){var n=new Date();dayRec(today(),true).wake=pad(n.getHours())+':'+pad(n.getMinutes());save();render();toast('기상 시각을 기록했어요.')};
 ACT['wake-edit']=function(){wakeSheet()};
@@ -2258,12 +2291,13 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
+var APP_VER=40,NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
 var meta=(function(){try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})();
 function saveMeta(){try{localStorage.setItem(SKEY,JSON.stringify(meta))}catch(e){}}
 /* 클라우드에 올리는 문자열. 정규화한 뒤 키 순서를 고정해서 같은 내용이면 항상 같은 문자열이 된다. (타이머는 기기마다 따로) */
-function stateStr(st){var n=normalize(st);delete n.timer;return canon(n)}
+function stateStr(st){var n=normalize(st);delete n.timer;n.appVer=Math.max(APP_VER,+(st&&st.appVer)||0);return canon(n)}
 function cloudStr(){return stateStr(S)}
 function parseStr(s){try{var o=JSON.parse(s);return isObj(o)?o:null}catch(e){return null}}
 function setBase(str){sync.lastStr=str;try{localStorage.setItem(BKEY,str)}catch(e){}}
@@ -2395,6 +2429,10 @@ function looksGenerated(t,def){
 function taskLabel(t){return (t.seriesId?'반복 일정 “':'일정 “')+t.title+'”'}
 function mergeStates(base,local,remote){
   var conf=[],B=base||{tasks:[],projects:[],pieces:[],series:[],settings:{}},out=blank();
+  /* 예전 버전 앱은 모르는 항목(메모 등)을 빼고 저장한다. 빠진 항목은 '지운 것'이 아니라 '안 건드린 것'으로 본다 */
+  remote=Object.assign({},remote);
+  NEWER_KEYS.forEach(function(k){if(!(k in remote))remote[k]=(B&&k in B)?B[k]:local[k]});
+  if(isObj(remote.settings)&&isObj(local.settings)){var rs=Object.assign({},remote.settings);Object.keys(local.settings).forEach(function(k){if(!(k in rs))rs[k]=(B&&isObj(B.settings)&&k in B.settings)?B.settings[k]:local.settings[k]});remote.settings=rs}
   var defOf=function(sid){return find(remote.series,sid)||find(local.series,sid)};
   out.series=mergeList(B.series,local.series,remote.series,function(b,l,r){return mergeSeriesDef(b,l,r,conf)},
     {conf:conf,label:function(s){return '반복 “'+s.tpl.title+'”'},unchanged:function(b,x){return same(coreDef(b),coreDef(x))}});
@@ -2501,13 +2539,25 @@ function onRemote(d){
   if(ts<=meta.last){if(dirty)pushNow();else syncUI();return}
   var r=parseRemote(d);
   if(!r){sync.state='error';sync.bad=true;sync.err=BAD_MSG;syncUI();return}  /* 읽을 수 없는 내용은 받지 않는다 */
+  if(+r.appVer>APP_VER){newerApp();return}
   if(sheetBusy()){sync.queued=d;return}
   if(!dirty){adopt(r,ts,true);return}
   pushNow();  /* 이 기기에도 못 올린 변경이 있으면, 올리는 순간(트랜잭션 안에서) 클라우드 내용과 합친다 */
 }
 /* 이 기기에 바뀐 게 없을 때 클라우드 내용을 그대로 받는다 */
+/* 다른 기기가 더 새 버전 앱으로 저장했다: 이 기기는 쓰지 않고 새 버전을 받아 온다 */
+function newerApp(){
+  if(sync.reloading)return;sync.reloading=true;clearTimeout(sync.pushT);sync.pushT=null;
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  toast('앱이 새 버전으로 바뀌어서 새로 불러옵니다.',false,4000);
+  setTimeout(function(){location.reload()},1500);
+}
 function adopt(r,ts,notify){
+  /* 예전 버전 앱이 올린 내용에 빠진 항목(메모 등)은 이 기기 것을 그대로 둔다. 그래서 받은 뒤 다시 올려 클라우드에도 채워 넣는다 */
+  var miss=NEWER_KEYS.filter(function(k){return !(k in r)});
+  if(miss.length){r=Object.assign({},r);miss.forEach(function(k){r[k]=JSON.parse(JSON.stringify(S[k]))})}
   var changed=stateStr(r)!==cloudStr();
+  if(changed)snapIfShrinks(JSON.stringify(S),r);
   clearTimeout(sync.pushT);sync.pushT=null; /* 받기 전에 예약해 둔 쓰기는 취소한다 */
   if(changed){var timer=S.timer;metroStop();undoSnap=null;S=normalize(r);S.timer=timer;T()}
   meta.last=ts;meta.dirty=false;saveMeta();
@@ -2518,6 +2568,7 @@ function adopt(r,ts,notify){
   if(changed)render();
   syncUI();
   if(changed&&notify)toast('다른 기기에서 바뀐 기록을 불러왔습니다.');
+  if(miss.length){meta.dirty=true;saveMeta();pushSoon(400)}
 }
 /* 기록이 바뀌었을 때(save) 부른다. 로그인 전이어도 이 계정과 맞춘 기기라면 바뀐 사실을 기억해 둔다. */
 function syncTouch(){
@@ -2529,6 +2580,7 @@ function syncTouch(){
 }
 function pushSoon(ms){clearTimeout(sync.pushT);sync.pushT=setTimeout(function(){sync.pushT=null;pushNow()},ms)}
 function pushFail(e){
+  if(e&&e.code==='newer-app'){sync.pushing=false;newerApp();return}
   sync.pushing=false;sync.state='error';
   var c=e&&e.code||'';
   if(c==='bad-remote'){sync.bad=true;sync.err=BAD_MSG}
@@ -2554,6 +2606,7 @@ function pushNow(opts){
       if(remote&&!opts.force){
         var r=parseRemote(remote);
         if(!r)throw {code:'bad-remote'};
+        if(+r.appVer>APP_VER)throw {code:'newer-app'};
         if(rts>last){
           if(stateStr(r)===local)skip=true;
           else{var res=mergeStates(base?parseStr(base):null,parseStr(local),r);merged=normalize(res.state);delete merged.timer;conflicts=res.conflicts;send=stateStr(merged)}
@@ -2572,7 +2625,7 @@ function finishPush(o){
   if(o.merged&&now!==o.sent){
     /* 올리는 동안 이 기기에서 또 고쳤다면, 그 변경을 합쳐진 내용 위에 다시 얹는다 */
     var res=now===o.localAtStart?{state:o.merged,conflicts:[]}:mergeStates(parseStr(o.localAtStart),parseStr(now),o.merged);
-    var timer=S.timer;metroStop();undoSnap=null;S=normalize(res.state);S.timer=timer;T();
+    snapIfShrinks(JSON.stringify(S),res.state);var timer=S.timer;metroStop();undoSnap=null;S=normalize(res.state);S.timer=timer;T();
     replaced=true;conflicts=conflicts.concat(res.conflicts);
   }
   meta.last=o.ts;setBase(o.sent);
@@ -2627,7 +2680,7 @@ window.addEventListener('online',function(){if(sync.user&&meta.dirty)pushSoon(50
 
 /* ---------- 시작 ---------- */
 $('#brand-icon').src=$('#app-icon').href;$('#touch-icon').href=$('#app-icon').href;
-S=load();if(!isDate(S.curDay)){S.curDay=clockDay();save()}T();applyPt();seedTips();
+S=load();takeSnap('daily');if(!isDate(S.curDay)){S.curDay=clockDay();save()}T();applyPt();seedTips();
 /* 합칠 때의 기준: 올리지 못한 변경이 있으면 저장해 둔 기준을, 없으면 지금 상태를 기준으로 삼는다 */
 if(meta.uid){if(meta.dirty)sync.lastStr=readBase();else setBase(cloudStr())}
 if(topUpSeries())save();
