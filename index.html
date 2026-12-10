@@ -586,7 +586,7 @@ button.g-main:hover{background:rgba(255,255,255,.04)}
 var KEY='studio-log-v1';
 var TAGS=['작곡/편곡','녹음','믹싱/마스터링','사운드 디자인/미들웨어'];
 var STATUS={todo:'예정',doing:'진행 중',done:'완료'};
-var CAT={prod:'음악 작업',piano:'피아노 연습',job:'알바',etc:'기타 일정'};
+var CAT={prod:'음악 작업',piano:'연주 연습',job:'알바',etc:'기타 일정'};
 function timePick(name,label,val,tbd){
   var isT=tbd&&val==='미정',ok=/^\d{2}:\d{2}$/.test(val||''),H=ok?+val.slice(0,2):-1,M=ok?val.slice(3):'00',ap=H>=12?'pm':'am',h12=H<0?'':String(H%12||12),mins=[],i;
   for(i=0;i<60;i+=5)mins.push(pad(i));
@@ -616,7 +616,7 @@ function timePreviewText(a,b){
 }
 function timeText(t){var a=t.time,b=t.timeEnd;if(!a)return '';if(a==='미정')return b&&b!=='미정'?'미정–'+b:'시간 미정';if(!b)return a;if(b==='미정')return a+'–미정';return a+'–'+(b<=a?'익일 ':'')+b}
 var WD=['일','월','화','수','목','금','토'];
-var VIEWS=[['today','오늘'],['calendar','캘린더'],['studio','작업실'],['piano','피아노'],['stats','통계'],['memo','메모']];
+var VIEWS=[['today','오늘'],['calendar','캘린더'],['studio','작업실'],['piano','연주'],['stats','통계'],['memo','메모']];
 var $=function(s,r){return (r||document).querySelector(s)};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 var uidN=0;
@@ -1030,7 +1030,7 @@ function taskForm(t,preset){
     return '<label><input type="checkbox" name="repeatDay" id="f-day-'+d+'" value="'+d+'" data-change="repeat-day"'+(d===pd(t.date).getDay()?' checked':'')+'><span'+(c?' style="color:'+lift(c,.2)+'"':'')+'>'+WD[d]+'</span></label>'}).join('')+'</div></fieldset>';
   sheet(isNew?'새 일정':'일정 수정',
     '<label class="f"><span>제목</span><input type="text" id="f-title" name="title" value="'+esc(t.title)+'" placeholder="예: 2절 스트링 편곡" autocomplete="off"></label>'+
-    '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','피아노 연습'],['job','알바'],['etc','기타']],t.cat)+'</fieldset>'+
+    '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','연주 연습'],['job','알바'],['etc','기타']],t.cat)+'</fieldset>'+
     '<div class="f"><span>색상 (선택)</span><input type="hidden" id="f-color" name="color" value="'+col+'">'+swatchRow('color',col,'분류색')+'</div>'+
     '<label class="f"><span>날짜</span><input type="date" id="f-date" name="date" value="'+t.date+'" data-change="repeat-date"></label>'+
     timePick('time','시작 시간 (선택)',t.time,true)+timePick('timeEnd','종료 시간 (선택)',t.timeEnd,true)+
@@ -1297,7 +1297,7 @@ function wakeAvg(before,n){
 function goalMeta(g){
   var r=g.ref||{},p;
   if(r.type==='proj'&&(p=find(S.projects,r.id)))return '작업실'+(p.tags[0]?' · '+p.tags[0]:'')+(p.due?' · '+dday(p.due):'');
-  if(r.type==='piece'&&(p=find(S.pieces,r.id)))return '피아노 연습곡'+(p.section?' · '+p.section:'');
+  if(r.type==='piece'&&(p=find(S.pieces,r.id)))return '연주곡'+(p.section?' · '+p.section:'');
   if(r.type==='maybe')return '되면 하기에서';
   return CAT[g.cat]||'';
 }
@@ -1442,7 +1442,7 @@ function rtStreak(r){
 }
 function rtDaysText(r){if(!r.days||!r.days.length||r.days.length===7)return '매일';return r.days.slice().sort(function(a,b){return ((a+6)%7)-((b+6)%7)}).map(function(i){return WD[i]}).join('·')}
 /* ---------- 학습 노트 (학습 방법·꿀팁 목차) ---------- */
-var NOTE_SECS_DEFAULT=['작곡·편곡','믹싱·마스터링','사운드 디자인','피아노 연습법','영어 회화','교양 학습','공부 방법 (집중·기억)'];
+var NOTE_SECS_DEFAULT=['작곡·편곡','믹싱·마스터링','사운드 디자인','연주 연습법','영어 회화','교양 학습','공부 방법 (집중·기억)'];
 function noteSecsDefault(){return NOTE_SECS_DEFAULT.map(function(t,i){return {id:'ns'+(i+1),title:t,order:i}})}
 function noteSecs(){return S.noteSecs.slice().sort(function(a,b){return a.order-b.order})}
 function linkify(t){return esc(t).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')}
@@ -1619,7 +1619,7 @@ function linkedSrc(o){
   var r=o&&o.ref||{},m,x;
   if(r.type==='maybe'&&(m=find(S.maybe,r.id)))r=m.ref||{};
   if(r.type==='proj'&&(x=find(S.projects,r.id)))return {o:x,kind:'proj',name:'작업실'};
-  if(r.type==='piece'&&(x=find(S.pieces,r.id)))return {o:x,kind:'piece',name:'피아노 연습곡'};
+  if(r.type==='piece'&&(x=find(S.pieces,r.id)))return {o:x,kind:'piece',name:'연주곡'};
   return null;
 }
 function linkedProj(o){var l=linkedSrc(o);return l?l.o:null}
@@ -1647,13 +1647,13 @@ function maybeSheet(m){
   var opt=function(type,id,title,meta,right,cat){return '<label class="pick '+(cat||'prod')+'"><input type="checkbox" name="pick" id="mp-'+type+'-'+id+'" value="'+type+'|'+id+'"><span class="pk-main"><b>'+esc(title)+'</b>'+(meta?'<span>'+esc(meta)+'</span>':'')+'</span>'+(right||'')+'</label>'};
   var from=(projs.length||pieces.length)?'<fieldset class="f"><legend class="pk-legend">목록에서 가져오기</legend><div class="picks">'+
       (projs.length?'<span class="pk-sub">작업실 프로젝트</span>'+projs.map(function(p){return opt('proj',p.id,p.name,(p.tags[0]?p.tags[0]+' · ':'')+'진행률 '+p.progress+'%',p.due?'<span class="mono" style="color:var(--ink-2)">'+dday(p.due)+'</span>':'')}).join(''):'')+
-      (pieces.length?'<span class="pk-sub">피아노 연습곡</span>'+pieces.map(function(p){return opt('piece',p.id,p.title,p.section||'','','piano')}).join(''):'')+
+      (pieces.length?'<span class="pk-sub">연주곡</span>'+pieces.map(function(p){return opt('piece',p.id,p.title,p.section||'','','piano')}).join(''):'')+
     '</div></fieldset><p class="pk-sub" style="margin:0">또는 직접 적기</p>':'';
   sheet(isNew?'되면 하기 추가':'되면 하기 수정',
     from+
     '<label class="f"><span>할 일'+(isNew&&from?' (선택)':'')+'</span><input type="text" id="mb-title" name="title" value="'+esc(m.title)+'" placeholder="예: 샘플 라이브러리 정리" autocomplete="off"></label>'+
     '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="mb-subs" name="subs" rows="3" placeholder="예: 킥·베이스 정리&#10;레퍼런스 곡과 비교">'+esc(subsText(isNew?[]:subOwner(m).o.subs))+'</textarea></label>'+numBox(isNew?null:subOwner(m).o)+(!isNew&&linkedSrc(m)?'<p class="help" style="margin-top:-8px">'+linkedSrc(m).name+'과 같은 세부 목표예요. 여기서 고치면 함께 반영됩니다.</p>':'')+
-    '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','피아노'],['job','알바'],['etc','기타']],m.cat)+'</fieldset>'+
+    '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','연주'],['job','알바'],['etc','기타']],m.cat)+'</fieldset>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="maybe-del" data-id="'+m.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">'+(isNew?'넣기':'저장')+'</button></div>',
     function(fd){
       var t=(fd.get('title')||'').trim(),picks=fd.getAll('pick'),n=0;
@@ -1707,7 +1707,7 @@ var CP_FIELDS=[
   ['strategy','전략','어떻게 이룰 것인가?',3]
 ];
 var CP_SECTIONS=[[1,'1. 내면의 뿌리','판단과 선택의 기준'],[2,'2. 이유와 방향','나침반과 미래의 그림'],[3,'3. 도달점과 실행','구체적인 발걸음']];
-var CP_NAMES={prod:'음악 작업',piano:'피아노 연습'};
+var CP_NAMES={prod:'음악 작업',piano:'연주'};
 function compassDefaults(){return{
   prod:{motto:'완벽보다 완성, 오늘 한 마디라도 끝내자.',values:'잘 만든 한 곡이 많이 만든 열 곡보다 중요하다.',belief:'피드백을 반영할수록 곡은 반드시 좋아진다.',
     principles:'마감 전날이 아니라 마감 이틀 전에 1차본을 낸다.\n받은 피드백은 그날 메모로 남긴다.\n스케치는 장면을 상상하며 이야기 순서대로 쓴다.',
@@ -1726,7 +1726,7 @@ function todayPrinciple(){
 }
 function mottoCard(){
   var c=S.compass,pr=todayPrinciple(),rows=['prod','piano'].filter(function(k){return (c[k].motto||'').trim()});
-  if(!rows.length&&!pr)return '<a class="motto panel" href="#compass"><span class="mt-h"><span>나의 좌우명</span><span>정하러 가기 ›</span></span><span class="help">음악 작업과 피아노 연습의 좌우명을 적어 두면 여기에 늘 보입니다.</span></a>';
+  if(!rows.length&&!pr)return '<a class="motto panel" href="#compass"><span class="mt-h"><span>나의 좌우명</span><span>정하러 가기 ›</span></span><span class="help">음악 작업과 연주의 좌우명을 적어 두면 여기에 늘 보입니다.</span></a>';
   return '<a class="motto panel" href="#compass" aria-label="나의 기준 열기"><span class="mt-h"><span>나의 좌우명</span><span>나의 기준 ›</span></span>'+
     rows.map(function(k){return '<span class="mt-row '+k+'"><span class="mt-k">'+CP_NAMES[k]+'</span><span class="mt-t">'+esc(c[k].motto)+'</span></span>'}).join('')+
     (pr?'<span class="mt-pr"><span class="mt-k">오늘의 원칙 · '+CP_NAMES[pr.k]+'</span><span>'+esc(pr.t)+'</span></span>':'')+'</a>';
@@ -1745,11 +1745,11 @@ function vCompass(){
     var v=String(c[f[0]]||'').trim(),label='<span class="cp-l">'+f[1]+' · '+f[2]+'</span>';
     if(f[0]==='motto')return '';
     if(f[0]==='principles'){var ps=cpPrinciples(k);return '<div class="cp-f">'+label+(ps.length?'<ol class="cp-pr">'+ps.map(function(t,i){return '<li><span class="mono">'+pad(i+1)+'</span><span>'+esc(t)+'</span></li>'}).join('')+'</ol>':'<button class="cp-empty" data-act="cp-edit">눌러서 원칙 적기</button>')+'</div>'}
-    if(f[0]==='goal'){var g=cpGoals(k);return '<div class="cp-f">'+label+(g?'<div class="cp-goals">'+g+'</div><span class="help">'+(k==='prod'?'작업실 마감에서':'피아노 연습곡에서')+' 자동으로 가져옵니다.</span>':'')+(v?'<p class="cp-v">'+esc(v)+'</p>':(g?'':'<button class="cp-empty" data-act="cp-edit">눌러서 목표 적기</button>'))+'</div>'}
+    if(f[0]==='goal'){var g=cpGoals(k);return '<div class="cp-f">'+label+(g?'<div class="cp-goals">'+g+'</div><span class="help">'+(k==='prod'?'작업실 마감에서':'연주곡에서')+' 자동으로 가져옵니다.</span>':'')+(v?'<p class="cp-v">'+esc(v)+'</p>':(g?'':'<button class="cp-empty" data-act="cp-edit">눌러서 목표 적기</button>'))+'</div>'}
     return '<div class="cp-f">'+label+(v?'<p class="cp-v">'+esc(v)+'</p>':'<button class="cp-empty" data-act="cp-edit">눌러서 '+f[1]+' 적기</button>')+'</div>';
   };
   return '<div class="vh"><div><h1>나의 기준</h1><p>좌우명과 원칙은 오늘 화면 맨 위에 보입니다.</p></div><button class="btn primary" data-act="cp-edit">'+CP_NAMES[k]+' 수정</button></div>'+
-    '<div class="seg cp-seg" role="group" aria-label="분야"><button data-act="cp-tab" data-k="prod" aria-pressed="'+(k==='prod')+'">음악 작업</button><button data-act="cp-tab" data-k="piano" aria-pressed="'+(k==='piano')+'">피아노 연습</button></div>'+
+    '<div class="seg cp-seg" role="group" aria-label="분야"><button data-act="cp-tab" data-k="prod" aria-pressed="'+(k==='prod')+'">음악 작업</button><button data-act="cp-tab" data-k="piano" aria-pressed="'+(k==='piano')+'">연주</button></div>'+
     '<div class="cp-wrap">'+
     '<section class="cp-motto '+k+'"><span class="cp-l">좌우명 · 한 줄로 요약하면?</span>'+(String(c.motto||'').trim()?'<p>'+esc(c.motto)+'</p>':'<button class="cp-empty" data-act="cp-edit">눌러서 좌우명 적기</button>')+'</section>'+
     CP_SECTIONS.map(function(s){return '<section class="panel cp-sec"><div class="ph"><h2>'+s[1]+'</h2><span class="help">'+s[2]+'</span></div>'+CP_FIELDS.filter(function(f){return f[3]===s[0]}).map(field).join('')+'</section>'}).join('')+
@@ -1826,7 +1826,7 @@ function vCalendar(){
     body+='</div>';
   }
   var sel=ui.calSel,its=itemsOn(sel);
-  return '<div class="vh"><div><h1>캘린더</h1><p>보라색은 음악 작업, 금색은 피아노 연습, 초록색은 알바, 회색은 기타 일정, 점선은 프로젝트 마감입니다.</p></div>'+
+  return '<div class="vh"><div><h1>캘린더</h1><p>보라색은 음악 작업, 금색은 연주 연습, 초록색은 알바, 회색은 기타 일정, 점선은 프로젝트 마감입니다.</p></div>'+
     '<div class="calbar"><div class="seg" role="group" aria-label="보기 방식"><button data-act="cal-mode" data-m="month" aria-pressed="'+(ui.calMode==='month')+'">월간</button><button data-act="cal-mode" data-m="week" aria-pressed="'+(ui.calMode==='week')+'">주간</button></div>'+
     '<button class="iconbtn" data-act="cal-nav" data-d="-1" aria-label="이전">'+ic('prev')+'</button><span class="ttl">'+ttl+'</span><button class="iconbtn" data-act="cal-nav" data-d="1" aria-label="다음">'+ic('next')+'</button><button class="btn sm" data-act="cal-today">오늘</button></div></div>'+
     body+
@@ -1864,7 +1864,7 @@ function vStudio(){
     (open.length?'<ul class="tasks">'+open.map(function(t){return taskRow(t,true)}).join('')+'</ul>':'<p class="empty">남은 작업 일정이 없습니다.</p>')+'</section>';
 }
 function vPiano(){
-  return '<div class="vh"><div><h1>피아노</h1><p>곡별 템포, 집중 구간, 연습 시간과 일지</p></div><button class="btn piano" data-act="new-piece">'+ic('plus')+'연습곡 추가</button></div>'+
+  return '<div class="vh"><div><h1>연주</h1><p>곡별 세부 목표, 집중 구간, 연습 시간과 일지</p></div><button class="btn piano" data-act="new-piece">'+ic('plus')+'연습곡 추가</button></div>'+
     timerPanel()+
     (S.pieces.length>1?'<div class="mv-tools" style="margin-top:16px"><span class="help">연습곡 순서를 바꿀 수 있어요.</span><button class="btn sm'+(ui.reorder==='piece'?' primary':'')+'" data-act="reorder" data-kind="piece">'+(ui.reorder==='piece'?'순서 바꾸기 끝':'순서 바꾸기')+'</button></div>':'')+
     '<div class="cards" style="margin-top:16px">'+(function(){var ps=byOrd(S.pieces);return ps.map(function(p,i){return pieceCard(p,moveBar('piece',p.id,i===0,i===ps.length-1))}).join('')})()+'</div>'+
@@ -1896,12 +1896,12 @@ function vStats(){
     '</div>'+
     '<div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">'+
       '<section class="panel"><div class="ph"><h2>하루 연습 시간 (분)</h2></div><div class="chart" id="ch-prac"></div></section>'+
-      '<section class="panel"><div class="ph"><h2>완료한 일정 (개)</h2><div class="legend"><span><i class="sw"></i>음악 작업</span><span><i class="sw piano"></i>피아노 연습</span><span><i class="sw job"></i>알바</span><span><i class="sw etc"></i>기타</span></div></div><div class="chart" id="ch-done"></div></section>'+
+      '<section class="panel"><div class="ph"><h2>완료한 일정 (개)</h2><div class="legend"><span><i class="sw"></i>음악 작업</span><span><i class="sw piano"></i>연주 연습</span><span><i class="sw job"></i>알바</span><span><i class="sw etc"></i>기타</span></div></div><div class="chart" id="ch-done"></div></section>'+
       wakeStats()+
       '<section class="panel"><div class="ph"><h2>곡별 누적 연습</h2></div>'+(tp.length?'<div class="hbars">'+tp.map(function(x){var p=x.p;return '<div class="hbar piano"><div class="hl"><span>'+esc(p.title)+'</span><span>'+fmtDur(x.sec)+'</span></div><div class="track"><i style="width:'+Math.round(x.sec/tmax*100)+'%"></i></div></div>'}).join('')+'</div>':'<p class="empty">연습곡이 없습니다.</p>')+'</section>'+
       '<section class="panel"><div class="ph"><h2>프로젝트 진행률</h2></div>'+(S.projects.length?'<div class="hbars">'+S.projects.map(function(p){return '<div class="hbar"><div class="hl"><span>'+esc(p.name)+'</span><span>'+(p.due?dday(p.due)+' · ':'')+p.progress+'%</span></div><div class="track"><i style="width:'+p.progress+'%"></i></div></div>'}).join('')+'</div>':'<p class="empty">프로젝트가 없습니다.</p>')+'</section>'+
     '</div>'+
-    '<details class="tbl panel" style="margin-top:16px"><summary>최근 14일 기록을 표로 보기</summary><div class="tblwrap"><table><thead><tr><th>날짜</th><th>연습(분)</th><th>작업 완료</th><th>피아노 완료</th><th>알바 완료</th><th>기타 완료</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
+    '<details class="tbl panel" style="margin-top:16px"><summary>최근 14일 기록을 표로 보기</summary><div class="tblwrap"><table><thead><tr><th>날짜</th><th>연습(분)</th><th>작업 완료</th><th>연주 완료</th><th>알바 완료</th><th>기타 완료</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
 }
 function barChart(el,cfg){
   if(!el)return;
@@ -1942,7 +1942,7 @@ function barChart(el,cfg){
 function drawCharts(){
   if(ui.view!=='stats')return;var D=statData();
   barChart($('#ch-prac'),{days:D.days,unit:'분',label:'최근 14일 하루 연습 시간',series:[{name:'연습',cls:'piano',color:'#c08a1e',vals:D.prac}]});
-  barChart($('#ch-done'),{days:D.days,unit:'개',label:'최근 14일 완료한 일정',series:[{name:'음악 작업',cls:'',color:'#8a7df0',vals:D.dp},{name:'피아노 연습',cls:'piano',color:'#c08a1e',vals:D.dq},{name:'알바',cls:'job',color:'#22a67c',vals:D.dj},{name:'기타',cls:'etc',color:'#8d8a9c',vals:D.de}]});
+  barChart($('#ch-done'),{days:D.days,unit:'개',label:'최근 14일 완료한 일정',series:[{name:'음악 작업',cls:'',color:'#8a7df0',vals:D.dp},{name:'연주 연습',cls:'piano',color:'#c08a1e',vals:D.dq},{name:'알바',cls:'job',color:'#22a67c',vals:D.dj},{name:'기타',cls:'etc',color:'#8d8a9c',vals:D.de}]});
 }
 function render(){
   var links=VIEWS.map(function(v){return '<a href="#'+v[0]+'"'+(ui.view===v[0]?' aria-current="page"':'')+'>'}),
