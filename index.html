@@ -357,6 +357,8 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .mb-meta{font-size:12px;color:var(--ink-2)}
 .maybe li.done .mb-title{color:var(--ink-3);text-decoration:line-through}
 .maybe .dot{margin-right:2px;flex:none}
+.mb-group{display:grid;gap:4px}
+.mb-group+.mb-group{margin-top:12px}
 .mb-del{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:7px;color:var(--ink-3)}
 .mb-del svg{width:15px;height:15px}
 .mb-del:hover{color:var(--alert);background:rgba(236,138,111,.1)}
@@ -1571,8 +1573,11 @@ function rtSheet(r){
 }
 function maybePanel(td){
   var list=S.maybe.filter(function(m){return !m.done||m.doneAt===td});
+  var item=function(m){return '<li class="'+(m.done?'done':'')+'"><div class="mb-row"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+(function(){var so=subOwner(m),sc=subCount(so.o.subs);return sc?'<span class="mb-meta">'+sc+'</span>':''})()+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i><button class="mb-del" data-act="maybe-remove" data-id="'+m.id+'" aria-label="'+esc(m.title)+' 목록에서 지우기" title="지우기">'+ic('x')+'</button></div>'+(function(){var so=subOwner(m);return subsList(so.o.subs,so.kind||'maybe',so.id,'',true)})()+'</li>'};
+  var grp=function(name,arr,cat){var n=arr.filter(function(m){return !m.done}).length;return '<div class="mb-group"><div class="g-gh"><span>'+name+'</span><span class="mono">'+n+'개</span></div>'+(arr.length?'<ul class="maybe">'+arr.map(item).join('')+'</ul>':'<p class="help">'+(cat==='piano'?'연주곡이나 연주 분류로 넣은 항목이 여기에 모여요.':'작업실 프로젝트나 음악 작업·알바·기타 항목이 여기에 모여요.')+'</p>')+'</div>'};
+  var work=list.filter(function(m){return m.cat!=='piano'}),play=list.filter(function(m){return m.cat==='piano'});
   return '<section class="panel"><div class="ph"><h2>되면 하기<span class="count">'+list.filter(function(m){return !m.done}).length+'</span></h2><button class="btn sm ghost" data-act="maybe-new">'+ic('plus')+'추가</button></div>'+
-    (list.length?'<ul class="maybe">'+list.map(function(m){return '<li class="'+(m.done?'done':'')+'"><div class="mb-row"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+(function(){var so=subOwner(m),sc=subCount(so.o.subs);return sc?'<span class="mb-meta">'+sc+'</span>':''})()+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i><button class="mb-del" data-act="maybe-remove" data-id="'+m.id+'" aria-label="'+esc(m.title)+' 목록에서 지우기" title="지우기">'+ic('x')+'</button></div>'+(function(){var so=subOwner(m);return subsList(so.o.subs,so.kind||'maybe',so.id,'',true)})()+'</li>'}).join('')+'</ul>':'<p class="empty">언젠가 할 일, 시간 날 때 할 일을 적어 두세요.</p>')+
+    (list.length?grp('작업',work,'prod')+grp('연주',play,'piano'):'<p class="empty">언젠가 할 일, 시간 날 때 할 일을 적어 두세요.</p>')+
     '<p class="help" style="margin-top:8px">끝내지 못해도 내일로 그대로 넘어갑니다.</p></section>';
 }
 /* 세부 목표 */
