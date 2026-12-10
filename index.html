@@ -1091,7 +1091,7 @@ function projForm(p){
     '<label class="f"><span>프로젝트명</span><input type="text" id="f-name" name="name" value="'+esc(p.name)+'" placeholder="곡 제목 또는 사운드 디자인 프로젝트명" autocomplete="off"></label>'+
     '<fieldset class="f"><legend>세부 작업</legend><div class="checks">'+TAGS.map(function(g,i){return '<label><input type="checkbox" name="tags" id="f-tag-'+i+'" value="'+esc(g)+'"'+(p.tags.indexOf(g)>=0?' checked':'')+'><span>'+esc(g)+'</span></label>'}).join('')+'</div></fieldset>'+
     '<div class="row2"><label class="f"><span>마감일</span><input type="date" id="f-due" name="due" value="'+esc(p.due||'')+'"></label><label class="f"><span>진행률 (%)</span><input type="number" id="f-progress" name="progress" min="0" max="100" step="5" value="'+p.progress+'"></label></div>'+
-    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="f-psubs" name="subs" rows="3" style="min-height:0">'+esc(subsText(p.subs))+'</textarea></label>'+
+    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="f-psubs" name="subs" rows="3" style="min-height:0">'+esc(subsText(p.subs))+'</textarea></label>'+numBox(isNew?null:p)+
     '<div class="f"><label for="f-pnote" style="font-size:13px;color:var(--ink-2)">메모 (선택)</label><textarea id="f-pnote" name="note" data-memo>'+esc(p.note||'')+'</textarea>'+
       '<div class="memo-tools"><button type="button" class="btn sm" data-act="memo-check">☑ 체크 항목 추가</button><p class="help">줄 앞에 “- [ ] ”를 쓰면 체크 항목이 됩니다. 카드에서 바로 체크할 수 있어요.</p></div></div>'+
     '<p class="err" id="f-err" role="alert"></p>'+
@@ -1099,7 +1099,7 @@ function projForm(p){
     function(fd){
       var name=(fd.get('name')||'').trim();if(!name)return ferr('프로젝트명을 입력하세요.');
       var o=isNew?{id:uid()}:p;
-      var was=isNew?0:o.progress;o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);
+      var was=isNew?0:o.progress;o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);o.subsNum=fd.get('subsNum')==='1';
       if(isNew)S.projects.push(o);
       save();closeSheet();render();
       if(o.progress>=100&&was<100)askDeleteProj(o);else toast(isNew?'프로젝트를 추가했습니다.':'프로젝트를 저장했습니다.');
@@ -1175,14 +1175,14 @@ function pieceForm(p){
   sheet(isNew?'새 연습곡':'연습곡 수정',
     '<label class="f"><span>곡목</span><input type="text" id="f-ptitle" name="title" value="'+esc(p.title)+'" placeholder="예: 녹턴 Op.9 No.2" autocomplete="off"></label>'+
     '<label class="f"><span>작곡가 (선택)</span><input type="text" id="f-composer" name="composer" value="'+esc(p.composer||'')+'" autocomplete="off"></label>'+
-    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="f-qsubs" name="subs" rows="3" style="min-height:0">'+esc(subsText(p.subs))+'</textarea></label>'+
+    '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="f-qsubs" name="subs" rows="3" style="min-height:0">'+esc(subsText(p.subs))+'</textarea></label>'+numBox(isNew?null:p)+
     '<label class="f"><span>집중 연습 구간</span><input type="text" id="f-section" name="section" value="'+esc(p.section||'')+'" placeholder="예: 16~32마디" autocomplete="off"></label>'+
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="del-piece" data-id="'+p.id+'">삭제</button>')+'<span class="sp"></span><button class="btn piano">저장</button></div>',
     function(fd){
       var title=(fd.get('title')||'').trim();if(!title)return ferr('곡목을 입력하세요.');
       var o=isNew?{id:uid(),logs:[]}:p;
-      o.title=title;o.composer=(fd.get('composer')||'').trim();o.section=(fd.get('section')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);
+      o.title=title;o.composer=(fd.get('composer')||'').trim();o.section=(fd.get('section')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);o.subsNum=fd.get('subsNum')==='1';
       if(isNew){S.pieces.push(o);if(S.timer&&!S.timer.pieceId)S.timer.pieceId=o.id}
       save();closeSheet();render();toast(isNew?'연습곡을 추가했습니다.':'연습곡을 저장했습니다.');
     });
