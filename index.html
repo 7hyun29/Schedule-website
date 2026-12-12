@@ -59,7 +59,7 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;str
 .nav a[aria-current="page"]{color:var(--ink);background:var(--raised)}
 .top-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
 .pill-timer.mono{font-family:var(--f-num)}
-.pill-timer{display:none;align-items:center;gap:7px;padding:6px 11px;border-radius:99px;background:var(--piano-wash);color:var(--piano-ink);font-size:12px}
+.pill-timer{display:none;align-items:center;gap:7px;padding:6px 11px;border-radius:99px;background:var(--piano-wash);color:var(--piano-ink);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(42vw,240px)}
 .pill-timer.on{display:flex}
 .pill-timer::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--piano-ink);animation:pulse 1.4s infinite}
 @keyframes pulse{50%{opacity:.3}}
@@ -254,6 +254,31 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .timer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;border-color:#f6cfc0;background:linear-gradient(180deg,#fff6f2,#ffffff)}
 .t-read{font:600 clamp(44px,9vw,76px)/1 var(--f-num);letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--piano-ink)}
 .t-read.rest{color:var(--ink-2)}
+.t-other{width:100%;font-size:13px;color:var(--ink-2);background:var(--raised);border-radius:10px;padding:10px 12px}
+.t-other a{color:var(--acc-ink);font-weight:600}
+.focus{background:var(--surface);box-shadow:var(--shadow);border-radius:14px;padding:12px 14px;margin:0 0 14px;display:grid;gap:10px;border-left:4px solid var(--prod)}
+.focus.piano{border-left-color:var(--piano)} .focus.job{border-left-color:var(--job)} .focus.etc{border-left-color:var(--etc)}
+.focus .t-read{font:600 clamp(32px,8vw,44px)/1 var(--f-num);letter-spacing:-.03em;color:var(--prod-ink)}
+.focus.piano .t-read{color:var(--piano-ink)} .focus.job .t-read{color:var(--job-ink)} .focus.etc .t-read{color:var(--etc-ink)}
+.focus .t-read.rest{color:var(--ink-2)}
+.fc-top{display:flex;align-items:center;gap:12px}
+.fc-info{flex:1;min-width:0;display:grid;gap:2px}
+.fc-info b{font-size:15px;overflow-wrap:anywhere}
+.fc-info span{font-size:12px;color:var(--ink-2)}
+.fc-day{color:var(--ink-3)!important}
+.fc-x{flex:none;width:32px;height:32px;border-radius:8px;color:var(--ink-3);display:grid;place-items:center}
+.fc-x:hover{background:var(--raised);color:var(--ink)}
+.fc-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.t-set input[type=number]{width:64px;min-width:64px;min-height:34px;padding:6px 8px;text-align:center} /* 집중·휴식 분은 좁게 */
+.fc-ctl .seg{flex:none} .fc-ctl .t-btns{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.it-timer{flex:none;width:32px;height:32px;border-radius:8px;color:var(--ink-3);display:grid;place-items:center}
+.it-timer svg{width:17px;height:17px}
+.it-timer:hover{background:var(--raised);color:var(--ink)}
+.it-timer.on{background:var(--prod);color:#fff}
+.goal.piano .it-timer.on,li.piano .it-timer.on{background:var(--piano)}
+.pill-timer.prodish{background:var(--prod-wash);color:var(--prod-ink)}
+.pill-timer.prodish::before{background:var(--prod-ink)}
+@media (max-width:768px){.it-timer{width:38px;height:38px}.fc-ctl .t-btns{margin-left:0;width:100%}}
 .t-sub{color:var(--ink-2);margin-top:8px;font-size:14px}
 .t-side{display:grid;gap:10px;justify-items:start;min-width:250px}
 .t-btns{display:flex;gap:8px;flex-wrap:wrap}
@@ -878,8 +903,9 @@ function normalize(o){
       if(!isObj(x)||!isDate(x.id)||find(b.days,x.id))return;
       var d=Object.assign({},x),gs=Object.create(null),bs=Object.create(null);
       d.wake=cleanTime(d.wake);
-      d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,6).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);return g});
+      d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,6).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);g.sec=Math.max(0,Math.round(+g.sec||0))||undefined;if(!g.sec)delete g.sec;return g});
       d.blocks=(Array.isArray(d.blocks)?d.blocks:[]).filter(isObj).map(function(k){k=Object.assign({},k);k.id=uniqId(k.id,bs);if(!has(CAT,k.cat))k.cat='prod';k.min=Math.max(1,Math.min(600,Math.round(+k.min)||50));k.goal=cleanId(k.goal);k.title=k.title==null?'':String(k.title);return k});
+      d.focusSec=Math.max(0,Math.round(+d.focusSec||0))||undefined;if(!d.focusSec)delete d.focusSec;
       d.routine=isObj(d.routine)?Object.keys(d.routine).reduce(function(a,key){if(d.routine[key]===true)a[key]=true;return a},{}):{};
       b.days.push(d);
     });
@@ -901,7 +927,7 @@ function normalize(o){
     var seenM=Object.create(null);
     (Array.isArray(o.maybe)?o.maybe:[]).forEach(function(x){
       if(!isObj(x))return;
-      var m=Object.assign({},x);m.id=uniqId(m.id,seenM);m.title=String(m.title||'할 일');if(!has(CAT,m.cat))m.cat='prod';m.done=!!m.done;m.doneAt=isDate(m.doneAt)?m.doneAt:'';m.subs=cleanSubs(m.subs);
+      var m=Object.assign({},x);m.id=uniqId(m.id,seenM);m.title=String(m.title||'할 일');if(!has(CAT,m.cat))m.cat='prod';m.done=!!m.done;m.doneAt=isDate(m.doneAt)?m.doneAt:'';m.subs=cleanSubs(m.subs);m.sec=Math.max(0,Math.round(+m.sec||0))||undefined;if(!m.sec)delete m.sec;
       if(m.done&&m.doneAt&&m.doneAt<addD(today(),-60))return; /* 오래전에 끝낸 항목은 정리 */
       b.maybe.push(m);
     });
@@ -1267,7 +1293,7 @@ function pieceForm(p){
       save();closeSheet();render();toast(isNew?'연습곡을 추가했습니다.':'연습곡을 저장했습니다.');
     });
 }
-function logForm(p,preSec,fromTimer){
+function logForm(p,preSec,fromTimer,after){
   var mins=preSec?Math.max(1,Math.round(preSec/60)):'';
   sheet('연습 기록 · '+p.title,
     '<div class="row2"><label class="f"><span>날짜</span><input type="date" id="f-ldate" name="date" value="'+today()+'"></label><label class="f"><span>연습 시간 (분)</span><input type="number" id="f-lmin" name="min" min="0" max="600" value="'+mins+'" placeholder="0"></label></div>'+
@@ -1280,6 +1306,7 @@ function logForm(p,preSec,fromTimer){
       if(!m&&!text)return ferr('연습 시간이나 일지 중 하나는 입력하세요.');
       p.logs.unshift({id:uid(),date:isDate(fd.get('date'))?fd.get('date'):today(),sec:Math.round(m*60),bpm:0,text:text});
       p.logs.sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0});
+      if(after)try{after()}catch(e){}
       if(fromTimer)resetTimer();
       save();closeSheet();render();toast('연습 기록을 저장했습니다.');
     });
@@ -1309,7 +1336,26 @@ function T(){
   t.running=!!t.running;t.startedAt=+t.startedAt||0;t.acc=+t.acc||0;t.banked=+t.banked||0;t.round=+t.round||1;
   if(t.phase!=='rest')t.phase='focus';
   if(!find(S.pieces,t.pieceId))t.pieceId=S.pieces[0]?S.pieces[0].id:'';
+  if(!isObj(t.tgt)||['piece','goal','maybe'].indexOf(t.tgt.kind)<0||!t.tgt.id)t.tgt=t.pieceId?{kind:'piece',id:t.pieceId}:null; /* 예전 기록은 연습곡 하나만 쟀다 */
+  if(t.tgt&&t.tgt.kind==='piece'){if(!find(S.pieces,t.tgt.id))t.tgt=t.pieceId?{kind:'piece',id:t.pieceId}:null;else t.pieceId=t.tgt.id}
   return t;
+}
+/* 지금 시간을 재고 있는 대상 */
+function tObj(){
+  var g=T().tgt;if(!g)return null;
+  if(g.kind==='piece'){var p=find(S.pieces,g.id);return p?{kind:'piece',id:p.id,o:p,title:p.title,cat:'piano'}:null}
+  if(g.kind==='goal'){var d=find(S.days,g.date),x=d&&find(d.goals,g.id);return x?{kind:'goal',id:x.id,date:g.date,o:x,title:x.title,cat:x.cat}:null}
+  var m=find(S.maybe,g.id);return m?{kind:'maybe',id:m.id,o:m,title:m.title,cat:m.cat}:null;
+}
+function tIsOn(kind,id){var g=T().tgt;return !!(g&&g.kind===kind&&g.id===id)}
+function tDirty(){var t=T();return t.running||tPracticed()>=1000||t.acc>0}
+function tLinkedPiece(g){return g&&g.o&&g.o.ref&&g.o.ref.type==='piece'?find(S.pieces,g.o.ref.id):null}
+function itemSec(o){return Math.max(0,Math.round(+o.sec||0))}
+function tSet(kind,id,date){ /* 다른 대상으로 옮기기 (재던 시간이 있으면 먼저 기록하거나 초기화) */
+  var t=T();if(tIsOn(kind,id))return true;
+  if(tDirty()){toast('지금 재던 시간을 먼저 기록하거나 초기화하세요.');return false}
+  t.tgt={kind:kind,id:id};if(kind==='goal')t.tgt.date=date;if(kind==='piece')t.pieceId=id;
+  resetTimer();return true;
 }
 function tElapsed(){var t=T();return t.acc+(t.running?Date.now()-t.startedAt:0)}
 function tLen(){var t=T();return (t.phase==='focus'?S.settings.focus:S.settings.rest)*60000}
@@ -1327,30 +1373,46 @@ function beep(){
     g.gain.setValueAtTime(.0001,audio.currentTime);g.gain.exponentialRampToValueAtTime(.25,audio.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.7);o.start();o.stop(audio.currentTime+.75)}catch(e){}
 }
 function tText(){
-  var t=T();
-  if(t.mode==='sw')return {read:clock(tElapsed()),sub:t.running?'연습 중':tElapsed()>0?'일시정지':'시작을 누르면 연습 시간을 잽니다',rest:false};
+  var t=T(),g=tObj(),w=(g&&(g.kind==='piece'||tLinkedPiece(g)))?'연습':'집중';
+  if(t.mode==='sw')return {read:clock(tElapsed()),sub:t.running?w+' 중':tElapsed()>0?'일시정지':'시작을 누르면 '+w+' 시간을 잽니다',rest:false};
   var left=Math.ceil((tLen()-tElapsed())/1000)*1000;
-  return {read:clock(left),sub:(t.phase==='focus'?'집중 '+t.round+'회차':'휴식')+' · 누적 연습 '+fmtDur(tPracticed()),rest:t.phase==='rest'};
+  return {read:clock(left),sub:(t.phase==='focus'?'집중 '+t.round+'회차':'휴식 '+t.round+'회차')+' · 누적 '+w+' '+fmtDur(tPracticed()/1000),rest:t.phase==='rest'};
+}
+function tModeSeg(){var t=T();return '<div class="seg" role="group" aria-label="타이머 방식"><button type="button" data-act="t-mode" data-m="sw" aria-pressed="'+(t.mode==='sw')+'">스톱워치</button><button type="button" data-act="t-mode" data-m="pomo" aria-pressed="'+(t.mode==='pomo')+'">포모도로</button></div>'+
+  (t.mode==='pomo'?'<div class="t-set"><label for="t-focus">집중</label><input type="number" id="t-focus" min="1" max="120" value="'+S.settings.focus+'" data-change="t-focus"><label for="t-rest">분 · 휴식</label><input type="number" id="t-rest" min="1" max="60" value="'+S.settings.rest+'" data-change="t-rest"><span>분</span></div>':'')}
+function tBtns(cls){var t=T();return '<div class="t-btns"><button class="btn '+cls+'" data-act="t-toggle">'+(t.running?ic('pause')+'일시정지':ic('play')+(tDirty()?'계속':'시작'))+'</button>'+
+  '<button class="btn" data-act="t-finish"'+(tPracticed()<1000?' disabled':'')+'>끝내고 기록</button>'+
+  '<button class="btn ghost" data-act="t-reset"'+(tDirty()?'':' disabled')+'>초기화</button></div>'}
+/* 오늘 화면 위쪽의 작은 타이머 (오늘의 목표·되면 하기용) */
+function focusBar(td){
+  var t=T(),g=tObj();
+  if(!g||g.kind==='piece')return '';
+  var x=tText(),d=dayRec(td),fs=d?Math.round(+d.focusSec||0):0;
+  return '<section class="focus '+g.cat+'" id="focus"><div class="fc-top">'+
+    '<div class="t-read mono'+(x.rest?' rest':'')+'" id="t-read" aria-live="off">'+x.read+'</div>'+
+    '<div class="fc-info"><b>'+esc(g.title)+'</b><span id="t-sub">'+x.sub+'</span>'+
+      (fs?'<span class="fc-day">오늘 집중 '+fmtDur(fs)+(itemSec(g.o)?' · 이 목표 '+fmtDur(itemSec(g.o)):'')+'</span>':'')+'</div>'+
+    '<button class="fc-x" data-act="t-clear" aria-label="타이머 닫기" title="닫기">'+ic('x')+'</button></div>'+
+    '<div class="fc-ctl">'+tModeSeg()+tBtns(g.cat==='piano'?'piano':'primary')+'</div></section>';
 }
 function timerPanel(){
-  var t=T(),x=tText(),has=S.pieces.length>0,dirty=tPracticed()>0||t.running||t.acc>0;
+  var t=T(),x=tText(),has=S.pieces.length>0,g=tObj();
   if(!has)return '<section class="panel timer"><div><div class="t-read mono rest">00:00</div><p class="t-sub">연습곡을 먼저 추가하면 타이머를 쓸 수 있습니다.</p></div><div class="t-side"><button class="btn piano" data-act="new-piece">'+ic('plus')+'연습곡 추가</button></div></section>';
   return '<section class="panel timer" id="timer"><div><div class="t-read mono'+(x.rest?' rest':'')+'" id="t-read" aria-live="off">'+x.read+'</div><p class="t-sub" id="t-sub">'+x.sub+'</p></div>'+
     '<div class="t-side">'+
-    '<label class="f" style="width:100%"><span>연습할 곡</span><select id="t-piece" data-change="t-piece">'+S.pieces.map(function(p){return '<option value="'+p.id+'"'+(p.id===t.pieceId?' selected':'')+'>'+esc(p.title)+'</option>'}).join('')+'</select></label>'+
-    '<div class="seg" role="group" aria-label="타이머 방식"><button type="button" data-act="t-mode" data-m="sw" aria-pressed="'+(t.mode==='sw')+'">스톱워치</button><button type="button" data-act="t-mode" data-m="pomo" aria-pressed="'+(t.mode==='pomo')+'">포모도로</button></div>'+
-    (t.mode==='pomo'?'<div class="t-set"><label for="t-focus">집중</label><input type="number" id="t-focus" min="1" max="120" value="'+S.settings.focus+'" data-change="t-focus"><label for="t-rest">분 · 휴식</label><input type="number" id="t-rest" min="1" max="60" value="'+S.settings.rest+'" data-change="t-rest"><span>분</span></div>':'')+
-    '<div class="t-btns"><button class="btn piano" data-act="t-toggle">'+(t.running?ic('pause')+'일시정지':ic('play')+(dirty?'계속':'시작'))+'</button>'+
-    '<button class="btn" data-act="t-finish"'+(tPracticed()<1000?' disabled':'')+'>끝내고 기록</button>'+
-    '<button class="btn ghost" data-act="t-reset"'+(dirty?'':' disabled')+'>초기화</button></div></div></section>';
+    (g&&g.kind!=='piece'
+      ? '<div class="t-other">지금 <b>'+esc(g.title)+'</b> 시간을 재는 중이에요. <a href="#today">오늘 화면에서 보기</a></div>'
+      : '<label class="f" style="width:100%"><span>연습할 곡</span><select id="t-piece" data-change="t-piece">'+S.pieces.map(function(p){return '<option value="'+p.id+'"'+(p.id===t.pieceId?' selected':'')+'>'+esc(p.title)+'</option>'}).join('')+'</select></label>')+
+    tModeSeg()+tBtns('piano')+'</div></section>';
 }
 function tickUI(){
   var t=T(),ch=tAdvance();
-  if(ch){beep();save();if(ui.view==='piano'&&$('#sheet').hidden){render();return}}
+  if(ch){beep();save();if($('#sheet').hidden&&(ui.view==='piano'||ui.view==='today')){render();return}}
   var x=tText(),r=$('#t-read'),s=$('#t-sub'),pill=$('#pill');
   if(r){r.textContent=x.read;r.classList.toggle('rest',x.rest)}
   if(s)s.textContent=x.sub;
-  if(t.running&&ui.view!=='piano'){pill.textContent=x.read;pill.classList.add('on')}else pill.classList.remove('on');
+  var g=tObj(),home=(!g||g.kind==='piece')?'piano':'today';
+  if(t.running&&ui.view!==home){pill.textContent=x.read+((g&&innerWidth>=900)?' · '+g.title:''); /* 좁은 화면에서는 시간만 */pill.href='#'+home;pill.classList.add('on');pill.classList.toggle('prodish',!!g&&g.cat!=='piano')}else pill.classList.remove('on');
 }
 
 /* ---------- 오늘의 계획 (목표 3가지 · 집중 블록 · 되면 하기 · 기상) ---------- */
@@ -1381,6 +1443,12 @@ function wakeCard(td){
   else sub='며칠 쌓이면 평균과 비교해 드려요';
   return '<section class="wake panel">'+ic('today')+'<div class="wk-main"><b>오늘 <span class="mono">'+w+'</span> 기상</b><span>'+sub+'</span></div><div class="wk-btns"><button class="btn sm ghost" data-act="wake-edit">수정</button></div></section>';
 }
+/* 목표·되면 하기 줄의 타이머 단추 */
+function timerBtn(kind,o,date){
+  if(o.done)return '';
+  var on=tIsOn(kind,o.id),run=on&&T().running;
+  return '<button class="it-timer'+(on?' on':'')+'" data-act="t-run" data-kind="'+kind+'" data-id="'+o.id+'" data-date="'+date+'" aria-pressed="'+on+'" aria-label="'+esc(o.title)+(run?' 타이머 멈추기':' 타이머로 시간 재기')+'" title="'+(run?'일시정지':'타이머')+'">'+ic(run?'pause':'play')+'</button>';
+}
 var GOAL_MAX=3;
 function isPianoGoal(g){return g.cat==='piano'}
 function goalsPanel(td){
@@ -1390,7 +1458,7 @@ function goalsPanel(td){
     var so=subOwner(g),gsubs=so.o.subs,sc=subCount(gsubs);
     var mv=ro?'<span class="mv-mini">'+dragHandle(g.title)+'<button data-act="gmove" data-id="'+g.id+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="'+esc(g.title)+' 위로">↑</button><button data-act="gmove" data-id="'+g.id+'" data-dir="1"'+(i===arr.length-1?' disabled':'')+' aria-label="'+esc(g.title)+' 아래로">↓</button></span>':'';
     return '<li class="goal '+g.cat+(g.done?' done':'')+'"'+(ro?' data-dg="goals" data-id="'+g.id+'"':'')+'><div class="g-row"><button class="g-check" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+' '+(g.done?'완료 취소':'완료로 표시')+'">'+(g.done?ic('done'):ic('todo'))+'</button>'+
-      '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+'</span></button>'+mv+'</div>'+
+      '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+(itemSec(g)?' · '+fmtDur(itemSec(g)):'')+'</span></button>'+timerBtn('goal',g,td)+mv+'</div>'+
       (gsubs.length?subsList(gsubs,so.kind||'goal',so.id,td,true)+'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">'+ic('plus')+'세부 목표 고치기·추가</button>':'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
   };
   var group=function(name,list,empty){
@@ -1672,7 +1740,7 @@ function maybeInGoals(td){
 function maybePanel(td){
   var isG=maybeInGoals(td),hid=S.maybe.filter(isG).length; /* 오늘 목표로 올린 것은 되면 하기에서 잠시 숨긴다 (겹치지 않게) */
   var list=byOrd(S.maybe).filter(function(m){return (!m.done||m.doneAt===td)&&!isG(m)}),ro=ui.reorder==='maybe';
-  var item=function(m,i,arr){var mv=ro?'<span class="mv-mini">'+dragHandle(m.title)+'<button data-act="mmove" data-id="'+m.id+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="'+esc(m.title)+' 위로">↑</button><button data-act="mmove" data-id="'+m.id+'" data-dir="1"'+(i===arr.length-1?' disabled':'')+' aria-label="'+esc(m.title)+' 아래로">↓</button></span>':'';return '<li class="'+(m.done?'done':'')+'"'+(ro?' data-dg="maybe" data-id="'+m.id+'"':'')+'><div class="mb-row"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+(function(){var so=subOwner(m),sc=subCount(so.o.subs);return sc?'<span class="mb-meta">'+sc+'</span>':''})()+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i>'+mv+'<button class="mb-del" data-act="maybe-remove" data-id="'+m.id+'" aria-label="'+esc(m.title)+' 목록에서 지우기" title="지우기">'+ic('x')+'</button></div>'+(function(){var so=subOwner(m);return subsList(so.o.subs,so.kind||'maybe',so.id,'',true)})()+'</li>'};
+  var item=function(m,i,arr){var mv=ro?'<span class="mv-mini">'+dragHandle(m.title)+'<button data-act="mmove" data-id="'+m.id+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="'+esc(m.title)+' 위로">↑</button><button data-act="mmove" data-id="'+m.id+'" data-dir="1"'+(i===arr.length-1?' disabled':'')+' aria-label="'+esc(m.title)+' 아래로">↓</button></span>':'';return '<li class="'+(m.done?'done':'')+'"'+(ro?' data-dg="maybe" data-id="'+m.id+'"':'')+'><div class="mb-row"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+(function(){var so=subOwner(m),sc=subCount(so.o.subs),ex=[];if(sc)ex.push(sc);if(itemSec(m))ex.push(fmtDur(itemSec(m)));return ex.length?'<span class="mb-meta">'+esc(ex.join(' · '))+'</span>':''})()+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i>'+timerBtn('maybe',m,'')+mv+'<button class="mb-del" data-act="maybe-remove" data-id="'+m.id+'" aria-label="'+esc(m.title)+' 목록에서 지우기" title="지우기">'+ic('x')+'</button></div>'+(function(){var so=subOwner(m);return subsList(so.o.subs,so.kind||'maybe',so.id,'',true)})()+'</li>'};
   var grp=function(name,arr,cat){var n=arr.filter(function(m){return !m.done}).length;return '<div class="mb-group"><div class="g-gh"><span>'+name+'</span><span class="mono">'+n+'개</span></div>'+(arr.length?'<ul class="maybe">'+arr.map(item).join('')+'</ul>':'<p class="help">'+(cat==='piano'?'연주곡이나 연주 분류로 넣은 항목이 여기에 모여요.':'작업실 프로젝트나 음악 작업·알바·기타 항목이 여기에 모여요.')+'</p>')+'</div>'};
   var work=list.filter(function(m){return m.cat!=='piano'}),play=list.filter(function(m){return m.cat==='piano'});
   return '<section class="panel"><div class="ph"><h2>되면 하기<span class="count">'+list.filter(function(m){return !m.done}).length+'</span></h2><div class="t-btns">'+(list.length>1?'<button class="btn sm'+(ro?' primary':' ghost')+'" data-act="reorder" data-kind="maybe">'+(ro?'순서 끝':'순서')+'</button>':'')+'<button class="btn sm ghost" data-act="maybe-new">'+ic('plus')+'추가</button></div></div>'+
@@ -1961,7 +2029,7 @@ function vToday(){
     '</div></div>';
   return (storageOK?'':'<div class="notice bad">이 브라우저에서 저장이 막혀 있어, 창을 닫으면 기록이 사라집니다. 백업에서 JSON으로 내보내 두세요.</div>')+
     (hasSample()?'<div class="notice"><span>지금 보이는 일정은 예시입니다. 지우고 내 일정으로 시작하세요.</span><button class="btn sm" data-act="clear-sample">예시 지우기</button></div>':'')+
-    topCompact(td)+tabs+'<div role="tabpanel" id="tt-panel" tabindex="0" aria-labelledby="tt-'+tab+'">'+body+'</div>';
+    topCompact(td)+focusBar(td)+tabs+'<div role="tabpanel" id="tt-panel" tabindex="0" aria-labelledby="tt-'+tab+'">'+body+'</div>';
 }
 function vCalendar(){
   if(ui.calToday!==today()){if(ui.calSel===ui.calToday)ui.calSel=ui.calCursor=today();ui.calToday=today()} /* 하루 마치기·다른 기기로 기준 날짜가 바뀌면 달력도 따라간다 */
@@ -2341,16 +2409,34 @@ var ACT={
   'add-log':function(b){var p=find(S.pieces,b.dataset.id);if(p)logForm(p)},
   'del-log':function(b){var p=find(S.pieces,b.dataset.id);if(!p)return;withUndo('기록을 삭제했습니다.',function(){p=find(S.pieces,b.dataset.id);p.logs=p.logs.filter(function(l){return l.id!==b.dataset.log})})},
   'toggle-logs':function(b){ui.openLogs[b.dataset.id]=!ui.openLogs[b.dataset.id];render()},
-  't-pick':function(b){var t=T();if(t.pieceId!==b.dataset.id&&(t.running||tPracticed()>=1000))return toast('지금 연습을 먼저 기록하거나 초기화하세요.');
-    t.pieceId=b.dataset.id;save();render();var el=$('#timer');if(el)el.scrollIntoView({behavior:'smooth',block:'start'})},
-  't-mode':function(b){var t=T();if(t.mode===b.dataset.m)return;if(t.running||tPracticed()>=1000||t.acc>0)return toast('지금 연습을 먼저 기록하거나 초기화하세요.');t.mode=b.dataset.m;resetTimer();save();render()},
+  't-pick':function(b){if(!tSet('piece',b.dataset.id))return;save();render();var el=$('#timer');if(el)el.scrollIntoView({behavior:'smooth',block:'start'})},
+  't-run':function(b){ /* 목표·되면 하기에서 바로 시간 재기 */
+    var t=T(),k=b.dataset.kind,id=b.dataset.id;
+    if(tIsOn(k,id)){ACT['t-toggle']();return}
+    if(!tSet(k,id,b.dataset.date))return;
+    try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}catch(e){}
+    t.startedAt=Date.now();t.running=true;save();render();
+    var el=$('#focus');if(el)el.scrollIntoView({behavior:'smooth',block:'nearest'});
+    toast((T().mode==='pomo'?'포모도로 '+S.settings.focus+'분':'스톱워치')+' 시작');},
+  't-clear':function(){var t=T();if(tDirty())return toast('재던 시간을 먼저 기록하거나 초기화하세요.');t.tgt=null;save();render()},
+  't-mode':function(b){var t=T();if(t.mode===b.dataset.m)return;if(tDirty())return toast('지금 재던 시간을 먼저 기록하거나 초기화하세요.');t.mode=b.dataset.m;resetTimer();save();render()},
   't-toggle':function(){var t=T();
     if(t.running){t.acc=tElapsed();t.running=false}
     else{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}catch(e){}t.startedAt=Date.now();t.running=true}
     save();render()},
   't-reset':function(){resetTimer();save();render()},
   'memo-check':function(){var ta=$('#f-pnote');if(ta)memoInsert(ta)},
-  't-finish':function(){var t=T(),p=find(S.pieces,t.pieceId);if(!p)return;if(t.running){t.acc=tElapsed();t.running=false;save();render()}logForm(p,tPracticed()/1000,true)}
+  't-finish':function(){
+    var t=T(),g=tObj();if(t.running){t.acc=tElapsed();t.running=false;save();render()}
+    var sec=Math.round(tPracticed()/1000);if(sec<1)return;
+    if(!g){resetTimer();save();render();return}
+    var d=dayRec(today(),true);
+    if(g.kind==='piece')return logForm(g.o,sec,true);
+    var pc=tLinkedPiece(g); /* 연주곡과 이어진 목표는 연습 기록으로 남긴다 */
+    if(pc)return logForm(pc,sec,true,function(){g.o.sec=itemSec(g.o)+sec;d.focusSec=Math.round(+d.focusSec||0)+sec});
+    g.o.sec=itemSec(g.o)+sec;d.focusSec=Math.round(+d.focusSec||0)+sec;
+    resetTimer();save();render();toast(g.title+' '+fmtDur(sec)+' 기록했어요.');
+  }
 };
 document.addEventListener('click',function(e){var b=e.target.closest('[data-act]');if(!b||b.disabled)return;var f=ACT[b.dataset.act];if(f)f(b,e)});
 document.addEventListener('submit',function(e){e.preventDefault();if(e.target.id==='sheet-form'&&sheetSubmit)sheetSubmit(new FormData(e.target))});
@@ -2372,7 +2458,7 @@ document.addEventListener('change',function(e){
     return;
   }
   if(d.range){var from=d.range in RFROM?RFROM[d.range]:100;delete RFROM[d.range];save();render();var pp=find(S.projects,d.range);if(pp&&pp.progress>=100&&from<100){askDeleteProj(pp);return}var n=$('#rg-'+d.range);if(n)n.focus();return}
-  if(d.change==='t-piece'){var t=T();if(t.running||tPracticed()>=1000){el.value=t.pieceId;return toast('지금 연습을 먼저 기록하거나 초기화하세요.')}t.pieceId=el.value;save()}
+  if(d.change==='t-piece'){var t=T();if(!tSet('piece',el.value)){el.value=t.pieceId;return}save()}
   if(d.change==='t-focus'){S.settings.focus=Math.max(1,Math.min(120,Math.round(+el.value)||25));save();render()}
   if(d.change==='t-rest'){S.settings.rest=Math.max(1,Math.min(60,Math.round(+el.value)||5));save();render()}
 });
@@ -2473,7 +2559,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121205, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121301, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
