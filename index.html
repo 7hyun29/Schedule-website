@@ -266,6 +266,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .fc-info b{font-size:15px;overflow-wrap:anywhere}
 .fc-info span{font-size:12px;color:var(--ink-2)}
 .fc-day{color:var(--ink-3)!important}
+.lnk{color:var(--acc-ink);font-weight:600;text-decoration:underline}
 .fc-x{flex:none;width:32px;height:32px;border-radius:8px;color:var(--ink-3);display:grid;place-items:center}
 .fc-x:hover{background:var(--raised);color:var(--ink)}
 .fc-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -2306,6 +2307,7 @@ function backupSheet(){
     '<div class="sheet-foot"><button type="button" class="btn danger" data-act="wipe">모든 기록 지우기</button><span class="sp"></span><button class="btn">불러와서 바꾸기</button></div>'+
     '<p class="help">불러오면 지금 기록이 불러온 내용으로 바뀝니다. 바로 되돌릴 수 있습니다.</p>'+
     '<hr><div class="t-btns"><button type="button" class="btn" data-act="snaps">자동 보관본 보기 ('+snapList().length+')</button></div>',
+    '<p class="help">버전 '+APP_VER+' · 화면이 예전 그대로면 <button type="button" class="lnk" data-act="reload-app">새로고침</button>하세요.</p>',
     function(fd){
       var file=$('#f-file').files[0],txt=(fd.get('json')||'').trim();
       if(file){var r=new FileReader();r.onload=function(){importText(String(r.result))};r.onerror=function(){ferr('파일을 읽지 못했습니다. 다시 선택하세요.')};r.readAsText(file)}
@@ -2565,7 +2567,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121402, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121403, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
