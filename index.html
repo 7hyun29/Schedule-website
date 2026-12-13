@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#b7d5ac">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -17,8 +17,8 @@
 :root{
   /* 밝은 민트 화이트 테마: 흰 칸을 옅은 그림자로 띄우고 선은 줄인다. 작업 파랑, 연주 코랄, 강조 초록. */
   color-scheme:light;
-  --bg:#f6faf7; --surface:#ffffff; --raised:#eef5f0; --line:#e3ebe6; --field:#ffffff; --field-line:#cfdcd4; --well:#eef5f0; --hover:rgba(20,70,45,.05);
-  --ink:#1c2a23; --ink-2:#4f6158; --ink-3:#6f7f77;
+  --bg:#b7d5ac; --chrome:rgba(252,255,251,.94); --chrome-line:rgba(20,60,40,.14); --surface:#ffffff; --raised:#eef5f0; --line:#e3ebe6; --field:#ffffff; --field-line:#cfdcd4; --well:#eef5f0; --hover:rgba(20,70,45,.05);
+  --ink:#1c2a23; --ink-2:#44564d; --ink-3:#51625a; /* 초록 바탕에서도 읽히게 */
   --acc:#1f9d6b; --acc-ink:#157a52; --on-acc:#ffffff;
   --shadow:0 1px 2px rgba(20,60,40,.06),0 4px 14px rgba(20,60,40,.06);
   --prod:#2f7fd6; --prod-ink:#1f63b0; --prod-wash:#e7f0fb;
@@ -46,7 +46,7 @@ ul{list-style:none;margin:0;padding:0}
 svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
 /* 상단 바 */
-.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.top{position:sticky;top:0;z-index:20;background:var(--chrome);backdrop-filter:blur(10px);border-bottom:1px solid var(--chrome-line);padding-top:env(safe-area-inset-top)}
 .top-in{max-width:1160px;margin:0 auto;padding:0 20px;height:56px;display:flex;align-items:center;gap:20px}
 .brand{font:600 18px/1 var(--f-display);letter-spacing:-.01em;display:flex;align-items:center;gap:10px;white-space:nowrap}
 .brand img{width:32px;height:32px;border-radius:8px;flex:none}
@@ -88,7 +88,7 @@ main{max-width:1160px;margin:0 auto;padding:24px 20px 56px}
 .chip.prod{background:var(--prod-wash);color:var(--prod-ink)}
 .chip.piano{background:var(--piano-wash);color:var(--piano-ink)}
 .empty{color:var(--ink-3);padding:14px 4px;font-size:14px}
-.notice{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px dashed var(--line);border-radius:var(--r);color:var(--ink-2);font-size:14px;margin-bottom:16px}
+.notice{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;background:var(--surface);border:1px dashed var(--field-line);border-radius:var(--r);color:var(--ink-2);font-size:14px;margin-bottom:16px}
 .notice.bad{border-color:var(--alert);color:var(--alert)}
 .grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
 .stack{display:grid;gap:16px}
@@ -615,7 +615,7 @@ button.g-main:hover{background:var(--hover)}
   .top-in{height:50px;padding:0 16px}
   main{padding:18px 16px calc(var(--tab-h) + 40px + env(safe-area-inset-bottom))}
   .vh h1{font-size:22px}
-  .tabs{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  .tabs{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(252,255,251,.96);backdrop-filter:blur(12px);border-top:1px solid var(--chrome-line);padding-bottom:env(safe-area-inset-bottom)}
   .tabs a{height:var(--tab-h);display:grid;place-content:center;justify-items:center;gap:3px;color:var(--ink-3);text-decoration:none;font-size:11px;font-weight:500;-webkit-tap-highlight-color:transparent}
   .tabs a svg{width:22px;height:22px}
   .tabs a[aria-current="page"]{color:var(--ink)}
@@ -2559,7 +2559,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121301, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121401, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
