@@ -373,6 +373,9 @@ fieldset.f{border:0;margin:0;padding:0;min-width:0}
 hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;background:var(--ink);color:#fff;padding:10px 14px;border-radius:10px;display:flex;gap:14px;align-items:center;font-weight:500;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 8px 28px rgba(0,0,0,.5)}
 #toast[hidden]{display:none}
+#upd{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:59;background:var(--surface);color:var(--ink);padding:10px 12px 10px 16px;border-radius:12px;display:flex;gap:10px;align-items:center;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(20,60,40,.25);border:1px solid var(--line)}
+#upd .upd-x{width:28px;height:28px;border-radius:7px;color:var(--ink-3);display:grid;place-items:center;flex:none}
+#upd .upd-x:hover{background:var(--raised);color:var(--ink)}
 /* 오늘의 계획 */
 .wake{display:flex;align-items:center;gap:12px;padding:12px 14px}
 .wake>svg{color:var(--piano-ink);width:22px;height:22px}
@@ -630,6 +633,7 @@ button.g-main:hover{background:var(--hover)}
   #sheet{place-items:end center;padding:0}
   .sheet{width:100%;max-height:92%;border-radius:16px 16px 0 0;border-bottom:0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
   #toast{bottom:calc(var(--tab-h) + 14px + env(safe-area-inset-bottom))}
+  #upd{bottom:calc(var(--tab-h) + 14px + env(safe-area-inset-bottom))}
   .st{min-width:78px}
   .btn,.iconbtn{min-height:40px}
   .top-tools .iconbtn{min-height:32px}
@@ -2474,7 +2478,7 @@ document.addEventListener('keydown',function(e){
 });
 window.addEventListener('hashchange',route);
 var rz;window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(drawCharts,150)});
-document.addEventListener('visibilitychange',function(){if(document.hidden)metroStop();else{takeSnap('daily');tickUI();if(topUpSeries()){save();render()}}});
+document.addEventListener('visibilitychange',function(){if(document.hidden)metroStop();else{takeSnap('daily');checkUpdate();tickUI();if(topUpSeries()){save();render()}}});
 window.addEventListener('pagehide',metroStop);
 
 /* 오늘의 계획 동작 */
@@ -2526,6 +2530,8 @@ ACT['cfm-no']=function(){cfmYes=null;closeSheet();toast('그대로 두었어요.
 ACT['piece-done']=function(b){var p=find(S.pieces,b.dataset.id);if(p)askDeletePiece(p)};
 ACT['gmove']=function(b){var d=dayRec(today());if(!d)return;var g=find(d.goals,b.dataset.id);if(!g)return;var grp=d.goals.filter(function(x){return isPianoGoal(x)===isPianoGoal(g)}),i=grp.indexOf(g),j=i+(+b.dataset.dir);if(j<0||j>=grp.length)return;
   var a=d.goals.indexOf(grp[i]),c=d.goals.indexOf(grp[j]),t=d.goals[a];d.goals[a]=d.goals[c];d.goals[c]=t;save();render();var nb=document.querySelector('[data-act="gmove"][data-id="'+g.id+'"][data-dir="'+b.dataset.dir+'"]');if(nb&&!nb.disabled)nb.focus()};
+ACT['reload-app']=function(){location.replace(location.pathname+'?v='+Date.now()+location.hash)};
+ACT['upd-close']=function(){var e=document.getElementById('upd');if(e)e.remove()};
 ACT['rtmove']=function(b){var td=today(),ord=byOrd(S.routines),r=find(S.routines,b.dataset.id);if(!r)return;var vis=ord.filter(function(x){return rtOn(x,td)}),i=vis.indexOf(r),j=i+(+b.dataset.dir);if(j<0||j>=vis.length)return;
   var a=ord.indexOf(vis[i]),c=ord.indexOf(vis[j]),t=ord[a];ord[a]=ord[c];ord[c]=t;ord.forEach(function(x,k){x.ord=(k+1)*10});save();render();var nb=document.querySelector('[data-act="rtmove"][data-id="'+r.id+'"][data-dir="'+b.dataset.dir+'"]');if(nb&&!nb.disabled)nb.focus()};
 ACT['mmove']=function(b){var td=today(),ord=byOrd(S.maybe),m=find(S.maybe,b.dataset.id);if(!m)return;var vis=ord.filter(function(x){return (!x.done||x.doneAt===td)&&((x.cat==='piano')===(m.cat==='piano'))}),i=vis.indexOf(m),j=i+(+b.dataset.dir);if(j<0||j>=vis.length)return;
@@ -2559,7 +2565,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121401, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121402, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
@@ -2831,6 +2837,23 @@ function onRemote(d){
 }
 /* 이 기기에 바뀐 게 없을 때 클라우드 내용을 그대로 받는다 */
 /* 다른 기기가 더 새 버전 앱으로 저장했다: 이 기기는 쓰지 않고 새 버전을 받아 온다 */
+/* 서버에 새 버전이 올라왔는지 확인한다 (브라우저가 예전 파일을 캐시해 두고 있어도 알려 주려고) */
+var updSeen=0;
+function checkUpdate(force){
+  if(location.protocol==='file:')return;
+  if(!force&&Date.now()-updSeen<10*60000)return;
+  updSeen=Date.now();
+  fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
+    var v=parseInt(String(t).trim(),10);
+    if(v&&v>APP_VER)updBanner();
+  }).catch(function(){});
+}
+function updBanner(){
+  if(document.getElementById('upd'))return;
+  var b=document.createElement('div');b.id='upd';
+  b.innerHTML='<span>새 버전이 나왔어요.</span><button class="btn sm primary" data-act="reload-app">새로고침</button><button class="upd-x" data-act="upd-close" aria-label="닫기">'+ic('x')+'</button>';
+  document.body.appendChild(b);
+}
 function newerApp(){
   sync.blocked=true;clearTimeout(sync.pushT);sync.pushT=null; /* 이 기기는 더 이상 클라우드에 쓰지 않는다 */
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
@@ -2973,6 +2996,7 @@ window.addEventListener('online',function(){if(sync.user&&meta.dirty)pushSoon(50
 
 /* ---------- 시작 ---------- */
 $('#brand-icon').src=$('#app-icon').href;$('#touch-icon').href=$('#app-icon').href;
+setTimeout(function(){checkUpdate(true)},4000);setInterval(function(){checkUpdate()},20*60000);
 S=load();takeSnap('daily');if(!isDate(S.curDay)){S.curDay=clockDay();save()}ui.calCursor=ui.calSel=ui.calToday=today();T();applyPt();seedTips();
 /* 합칠 때의 기준: 올리지 못한 변경이 있으면 저장해 둔 기준을, 없으면 지금 상태를 기준으로 삼는다 */
 if(meta.uid){if(meta.dirty)sync.lastStr=readBase();else setBase(cloudStr())}
