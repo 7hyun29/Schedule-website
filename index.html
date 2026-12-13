@@ -266,6 +266,12 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .fc-info b{font-size:15px;overflow-wrap:anywhere}
 .fc-info span{font-size:12px;color:var(--ink-2)}
 .fc-day{color:var(--ink-3)!important}
+.aim{display:flex;gap:7px;align-items:baseline;margin:2px 0 0;padding:7px 10px;border-radius:9px;background:var(--raised);font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+.aim>span{flex:none;font-size:11px;font-weight:700;letter-spacing:.02em;color:var(--acc-ink)}
+.goal .aim,.maybe .aim{margin:6px 0 0 44px}
+.goal.piano .aim>span{color:var(--piano-ink)} .goal.prod .aim>span{color:var(--prod-ink)}
+.card .aim{margin-top:4px}
+@media (max-width:768px){.goal .aim,.maybe .aim{margin-left:40px}}
 .lnk{color:var(--acc-ink);font-weight:600;text-decoration:underline}
 .fc-x{flex:none;width:32px;height:32px;border-radius:8px;color:var(--ink-3);display:grid;place-items:center}
 .fc-x:hover{background:var(--raised);color:var(--ink)}
@@ -885,6 +891,7 @@ function normalize(o){
       p.progress=Math.max(0,Math.min(100,+p.progress||0));p.subs=cleanSubs(p.subs);if(typeof p.ord!=='number'||!isFinite(p.ord))delete p.ord;
       if(!isDate(p.due))p.due='';
       if(p.star!==true)delete p.star;
+      p.aim=String(p.aim==null?'':p.aim).trim().slice(0,200);if(!p.aim)delete p.aim;
       b.projects.push(p);
     });
     (Array.isArray(o.pieces)?o.pieces:[]).forEach(function(x){
@@ -895,6 +902,7 @@ function normalize(o){
         var c=Object.assign({},l);c.id=uniqId(c.id,lseen);c.sec=+c.sec||0;c.bpm=+c.bpm||0;c.text=c.text==null?'':String(c.text);return c;
       });
       if(p.star!==true)delete p.star;
+      p.aim=String(p.aim==null?'':p.aim).trim().slice(0,200);if(!p.aim)delete p.aim;
       b.pieces.push(p);
     });
     if(st){
@@ -908,7 +916,7 @@ function normalize(o){
       if(!isObj(x)||!isDate(x.id)||find(b.days,x.id))return;
       var d=Object.assign({},x),gs=Object.create(null),bs=Object.create(null);
       d.wake=cleanTime(d.wake);
-      d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,6).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);g.sec=Math.max(0,Math.round(+g.sec||0))||undefined;if(!g.sec)delete g.sec;return g});
+      d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,6).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);g.sec=Math.max(0,Math.round(+g.sec||0))||undefined;if(!g.sec)delete g.sec;g.aim=String(g.aim==null?'':g.aim).trim().slice(0,200);if(!g.aim)delete g.aim;return g});
       d.blocks=(Array.isArray(d.blocks)?d.blocks:[]).filter(isObj).map(function(k){k=Object.assign({},k);k.id=uniqId(k.id,bs);if(!has(CAT,k.cat))k.cat='prod';k.min=Math.max(1,Math.min(600,Math.round(+k.min)||50));k.goal=cleanId(k.goal);k.title=k.title==null?'':String(k.title);return k});
       d.focusSec=Math.max(0,Math.round(+d.focusSec||0))||undefined;if(!d.focusSec)delete d.focusSec;
       d.routine=isObj(d.routine)?Object.keys(d.routine).reduce(function(a,key){if(d.routine[key]===true)a[key]=true;return a},{}):{};
@@ -932,7 +940,7 @@ function normalize(o){
     var seenM=Object.create(null);
     (Array.isArray(o.maybe)?o.maybe:[]).forEach(function(x){
       if(!isObj(x))return;
-      var m=Object.assign({},x);m.id=uniqId(m.id,seenM);m.title=String(m.title||'할 일');if(!has(CAT,m.cat))m.cat='prod';m.done=!!m.done;m.doneAt=isDate(m.doneAt)?m.doneAt:'';m.subs=cleanSubs(m.subs);m.sec=Math.max(0,Math.round(+m.sec||0))||undefined;if(!m.sec)delete m.sec;
+      var m=Object.assign({},x);m.id=uniqId(m.id,seenM);m.title=String(m.title||'할 일');if(!has(CAT,m.cat))m.cat='prod';m.done=!!m.done;m.doneAt=isDate(m.doneAt)?m.doneAt:'';m.subs=cleanSubs(m.subs);m.sec=Math.max(0,Math.round(+m.sec||0))||undefined;if(!m.sec)delete m.sec;m.aim=String(m.aim==null?'':m.aim).trim().slice(0,200);if(!m.aim)delete m.aim;
       if(m.done&&m.doneAt&&m.doneAt<addD(today(),-60))return; /* 오래전에 끝낸 항목은 정리 */
       b.maybe.push(m);
     });
@@ -1202,6 +1210,7 @@ function projForm(p){
     '<label class="f"><span>프로젝트명</span><input type="text" id="f-name" name="name" value="'+esc(p.name)+'" placeholder="곡 제목 또는 사운드 디자인 프로젝트명" autocomplete="off"></label>'+
     '<fieldset class="f"><legend>세부 작업</legend><div class="checks">'+TAGS.map(function(g,i){return '<label><input type="checkbox" name="tags" id="f-tag-'+i+'" value="'+esc(g)+'"'+(p.tags.indexOf(g)>=0?' checked':'')+'><span>'+esc(g)+'</span></label>'}).join('')+'</div></fieldset>'+
     '<div class="row2"><label class="f"><span>마감일</span><input type="date" id="f-due" name="due" value="'+esc(p.due||'')+'"></label><label class="f"><span>진행률 (%)</span><input type="number" id="f-progress" name="progress" min="0" max="100" step="5" value="'+p.progress+'"></label></div>'+
+    aimField(p,'f-paim','예: 믹스·마스터링까지 끝내서 발매')+
     '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="f-psubs" name="subs" rows="3" style="min-height:0">'+esc(subsText(p.subs))+'</textarea></label>'+numBox(isNew?null:p)+
     '<div class="f"><label for="f-pnote" style="font-size:13px;color:var(--ink-2)">메모 (선택)</label><textarea id="f-pnote" name="note" data-memo>'+esc(p.note||'')+'</textarea>'+
       '<div class="memo-tools"><button type="button" class="btn sm" data-act="memo-check">☑ 체크 항목 추가</button><p class="help">줄 앞에 “- [ ] ”를 쓰면 체크 항목이 됩니다. 카드에서 바로 체크할 수 있어요.</p></div></div>'+
@@ -1210,7 +1219,7 @@ function projForm(p){
     function(fd){
       var name=(fd.get('name')||'').trim();if(!name)return ferr('프로젝트명을 입력하세요.');
       var o=isNew?{id:uid()}:p;
-      var was=isNew?0:o.progress;o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);o.subsNum=fd.get('subsNum')==='1';
+      var was=isNew?0:o.progress;o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);o.subsNum=fd.get('subsNum')==='1';aimSave(o,fd);
       if(isNew)S.projects.push(o);
       save();closeSheet();render();
       if(o.progress>=100&&was<100)askDeleteProj(o);else toast(isNew?'프로젝트를 추가했습니다.':'프로젝트를 저장했습니다.');
@@ -1232,7 +1241,7 @@ function projCard(p,mv){
   var fin=p.progress>=100,late=p.due&&p.due<today()&&!fin;
   return '<article class="card'+(mv?' moving':'')+'"'+(mv?' data-dg="proj" data-id="'+p.id+'"':'')+'>'+(mv||'')+'<div class="card-h">'+starBtn('proj',p)+'<div class="card-t"><h3>'+esc(p.name)+'</h3><div class="sub">'+(p.due?'마감 '+fmtDay(p.due):'마감일 없음')+'</div></div>'+
     '<div class="readout '+(fin?'fin':late?'late':'prod')+'">'+(fin?'완료':p.due?dday(p.due):'—')+'</div></div>'+
-    (p.tags.length?'<div class="tagrow">'+p.tags.map(function(g){return '<span class="chip prod">'+esc(g)+'</span>'}).join('')+'</div>':'')+
+    (p.tags.length?'<div class="tagrow">'+p.tags.map(function(g){return '<span class="chip prod">'+esc(g)+'</span>'}).join('')+'</div>':'')+aimHtml(p)+
     '<div class="fader"><input type="range" id="rg-'+p.id+'" min="0" max="100" step="5" value="'+p.progress+'" style="--v:'+p.progress+'%" data-range="'+p.id+'" aria-label="'+esc(p.name)+' 진행률"><output id="out-'+p.id+'">'+p.progress+'%</output></div>'+
     projSubsHtml(p)+(p.note?memoHtml(p):'')+
     '<div class="card-f"><span class="meta">슬라이더를 움직이면 바로 저장됩니다</span><button class="btn sm" data-act="edit-proj" data-id="'+p.id+'">수정</button></div></article>';
@@ -1286,6 +1295,7 @@ function pieceForm(p){
   sheet(isNew?'새 연습곡':'연습곡 수정',
     '<label class="f"><span>곡목</span><input type="text" id="f-ptitle" name="title" value="'+esc(p.title)+'" placeholder="예: 녹턴 Op.9 No.2" autocomplete="off"></label>'+
     '<label class="f"><span>작곡가 (선택)</span><input type="text" id="f-composer" name="composer" value="'+esc(p.composer||'')+'" autocomplete="off"></label>'+
+    aimField(p,'f-qaim','예: 전곡 암보하고 끝까지 흐름 유지')+
     '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="f-qsubs" name="subs" rows="3" style="min-height:0">'+esc(subsText(p.subs))+'</textarea></label>'+numBox(isNew?null:p)+
     '<label class="f"><span>집중 연습 구간</span><input type="text" id="f-section" name="section" value="'+esc(p.section||'')+'" placeholder="예: 16~32마디" autocomplete="off"></label>'+
     '<p class="err" id="f-err" role="alert"></p>'+
@@ -1293,7 +1303,7 @@ function pieceForm(p){
     function(fd){
       var title=(fd.get('title')||'').trim();if(!title)return ferr('곡목을 입력하세요.');
       var o=isNew?{id:uid(),logs:[]}:p;
-      o.title=title;o.composer=(fd.get('composer')||'').trim();o.section=(fd.get('section')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);o.subsNum=fd.get('subsNum')==='1';
+      o.title=title;o.composer=(fd.get('composer')||'').trim();o.section=(fd.get('section')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);o.subsNum=fd.get('subsNum')==='1';aimSave(o,fd);
       if(isNew){S.pieces.push(o);if(S.timer&&!S.timer.pieceId)S.timer.pieceId=o.id}
       save();closeSheet();render();toast(isNew?'연습곡을 추가했습니다.':'연습곡을 저장했습니다.');
     });
@@ -1318,7 +1328,7 @@ function logForm(p,preSec,fromTimer,after){
 }
 function pieceCard(p,mv){
   var open=ui.openLogs[p.id],logs=open?p.logs:p.logs.slice(0,2);
-  return '<article class="card'+(mv?' moving':'')+'"'+(mv?' data-dg="piece" data-id="'+p.id+'"':'')+'>'+(mv||'')+'<div class="card-h">'+starBtn('piece',p)+'<div class="card-t"><h3>'+esc(p.title)+'</h3><div class="sub">'+esc(p.composer||'')+'</div></div></div>'+
+  return '<article class="card'+(mv?' moving':'')+'"'+(mv?' data-dg="piece" data-id="'+p.id+'"':'')+'>'+(mv||'')+'<div class="card-h">'+starBtn('piece',p)+'<div class="card-t"><h3>'+esc(p.title)+'</h3><div class="sub">'+esc(p.composer||'')+'</div></div></div>'+aimHtml(p)+
     projSubsHtml(p,'piece')+
     '<dl class="kv"><dt>집중 구간</dt><dd>'+esc(p.section||'정하지 않음')+'</dd><dt>누적 연습</dt><dd>'+fmtDur(pieceTotal(p))+' · '+p.logs.length+'회</dd></dl>'+
     '<div class="card-f"><div class="t-btns"><button class="btn sm piano" data-act="t-pick" data-id="'+p.id+'">'+ic('play')+'타이머로 연습</button><button class="btn sm" data-act="add-log" data-id="'+p.id+'">일지 쓰기</button></div><div class="t-btns"><button class="btn sm ghost" data-act="piece-done" data-id="'+p.id+'">완료</button><button class="btn sm ghost" data-act="edit-piece" data-id="'+p.id+'">수정</button></div></div>'+
@@ -1463,7 +1473,7 @@ function goalsPanel(td){
     var so=subOwner(g),gsubs=so.o.subs,sc=subCount(gsubs);
     var mv=ro?'<span class="mv-mini">'+dragHandle(g.title)+'<button data-act="gmove" data-id="'+g.id+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="'+esc(g.title)+' 위로">↑</button><button data-act="gmove" data-id="'+g.id+'" data-dir="1"'+(i===arr.length-1?' disabled':'')+' aria-label="'+esc(g.title)+' 아래로">↓</button></span>':'';
     return '<li class="goal '+g.cat+(g.done?' done':'')+'"'+(ro?' data-dg="goals" data-id="'+g.id+'"':'')+'><div class="g-row"><button class="g-check" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+' '+(g.done?'완료 취소':'완료로 표시')+'">'+(g.done?ic('done'):ic('todo'))+'</button>'+
-      '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+(itemSec(g)?' · '+fmtDur(itemSec(g)):'')+'</span></button>'+timerBtn('goal',g,td)+mv+'</div>'+
+      '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+(itemSec(g)?' · '+fmtDur(itemSec(g)):'')+'</span></button>'+timerBtn('goal',g,td)+mv+'</div>'+aimHtml(g)+
       (gsubs.length?subsList(gsubs,so.kind||'goal',so.id,td,true)+'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">'+ic('plus')+'세부 목표 고치기·추가</button>':'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
   };
   var group=function(name,list,empty){
@@ -1745,7 +1755,7 @@ function maybeInGoals(td){
 function maybePanel(td){
   var isG=maybeInGoals(td),hid=S.maybe.filter(isG).length; /* 오늘 목표로 올린 것은 되면 하기에서 잠시 숨긴다 (겹치지 않게) */
   var list=byOrd(S.maybe).filter(function(m){return (!m.done||m.doneAt===td)&&!isG(m)}),ro=ui.reorder==='maybe';
-  var item=function(m,i,arr){var mv=ro?'<span class="mv-mini">'+dragHandle(m.title)+'<button data-act="mmove" data-id="'+m.id+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="'+esc(m.title)+' 위로">↑</button><button data-act="mmove" data-id="'+m.id+'" data-dir="1"'+(i===arr.length-1?' disabled':'')+' aria-label="'+esc(m.title)+' 아래로">↓</button></span>':'';return '<li class="'+(m.done?'done':'')+'"'+(ro?' data-dg="maybe" data-id="'+m.id+'"':'')+'><div class="mb-row"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+(function(){var so=subOwner(m),sc=subCount(so.o.subs),ex=[];if(sc)ex.push(sc);if(itemSec(m))ex.push(fmtDur(itemSec(m)));return ex.length?'<span class="mb-meta">'+esc(ex.join(' · '))+'</span>':''})()+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i>'+timerBtn('maybe',m,'')+mv+'<button class="mb-del" data-act="maybe-remove" data-id="'+m.id+'" aria-label="'+esc(m.title)+' 목록에서 지우기" title="지우기">'+ic('x')+'</button></div>'+(function(){var so=subOwner(m);return subsList(so.o.subs,so.kind||'maybe',so.id,'',true)})()+'</li>'};
+  var item=function(m,i,arr){var mv=ro?'<span class="mv-mini">'+dragHandle(m.title)+'<button data-act="mmove" data-id="'+m.id+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="'+esc(m.title)+' 위로">↑</button><button data-act="mmove" data-id="'+m.id+'" data-dir="1"'+(i===arr.length-1?' disabled':'')+' aria-label="'+esc(m.title)+' 아래로">↓</button></span>':'';return '<li class="'+(m.done?'done':'')+'"'+(ro?' data-dg="maybe" data-id="'+m.id+'"':'')+'><div class="mb-row"><button class="mb-check" data-act="maybe-toggle" data-id="'+m.id+'" aria-pressed="'+!!m.done+'" aria-label="'+esc(m.title)+' '+(m.done?'완료 취소':'완료로 표시')+'">'+(m.done?ic('done'):'')+'</button><button class="mb-title" data-act="maybe-edit" data-id="'+m.id+'">'+esc(m.title)+mbMeta(m)+(function(){var so=subOwner(m),sc=subCount(so.o.subs),ex=[];if(sc)ex.push(sc);if(itemSec(m))ex.push(fmtDur(itemSec(m)));return ex.length?'<span class="mb-meta">'+esc(ex.join(' · '))+'</span>':''})()+'</button><i class="dot '+m.cat+'" aria-hidden="true"></i>'+timerBtn('maybe',m,'')+mv+'<button class="mb-del" data-act="maybe-remove" data-id="'+m.id+'" aria-label="'+esc(m.title)+' 목록에서 지우기" title="지우기">'+ic('x')+'</button></div>'+aimHtml(m)+(function(){var so=subOwner(m);return subsList(so.o.subs,so.kind||'maybe',so.id,'',true)})()+'</li>'};
   var grp=function(name,arr,cat){var n=arr.filter(function(m){return !m.done}).length;return '<div class="mb-group"><div class="g-gh"><span>'+name+'</span><span class="mono">'+n+'개</span></div>'+(arr.length?'<ul class="maybe">'+arr.map(item).join('')+'</ul>':'<p class="help">'+(cat==='piano'?'연주곡이나 연주 분류로 넣은 항목이 여기에 모여요.':'작업실 프로젝트나 음악 작업·알바·기타 항목이 여기에 모여요.')+'</p>')+'</div>'};
   var work=list.filter(function(m){return m.cat!=='piano'}),play=list.filter(function(m){return m.cat==='piano'});
   return '<section class="panel"><div class="ph"><h2>되면 하기<span class="count">'+list.filter(function(m){return !m.done}).length+'</span></h2><div class="t-btns">'+(list.length>1?'<button class="btn sm'+(ro?' primary':' ghost')+'" data-act="reorder" data-kind="maybe">'+(ro?'순서 끝':'순서')+'</button>':'')+'<button class="btn sm ghost" data-act="maybe-new">'+ic('plus')+'추가</button></div></div>'+
@@ -1783,12 +1793,13 @@ function goalDetailSheet(date,id){
   sheet(when+' 목표 · 세부 목표',
     (custom?'<label class="f"><span>목표</span><input type="text" id="gd-title" name="title" value="'+esc(g.title)+'" autocomplete="off"></label>'
       :'<div class="f"><span>목표</span><b style="font-weight:600;overflow-wrap:anywhere">'+esc(g.title)+'</b><span class="help">'+esc(goalMeta(g))+'</span></div>')+
+    aimField(so.o,'gd-aim','예: 1절 믹스 끝내고 러프 바운스')+
     '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="gd-subs" name="subs" rows="5" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리&#10;러프 바운스해서 들어 보기">'+esc(subsText(so.o.subs))+'</textarea></label>'+numBox(so.o)+
     '<p class="help">'+(lp?so.name+' “'+esc(lp.name||lp.title)+'”과 같은 세부 목표예요. 여기서 고치면 '+so.name+'에도 반영됩니다.':'줄을 지우면 그 세부 목표도 빠집니다. 같은 문장은 체크 상태가 그대로 남아요.')+'</p>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><button type="button" class="btn danger" data-act="goal-remove" data-id="'+g.id+'" data-date="'+date+'">목표에서 빼기</button><span class="sp"></span><button class="btn primary">저장</button></div>',
     function(fd){
       if(custom){var t=(fd.get('title')||'').trim();if(!t)return ferr('목표를 입력하세요.');g.title=t}
-      so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';save();closeSheet();render();toast(lp?so.name+'에도 반영했어요.':'세부 목표를 저장했어요.');
+      so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';aimSave(so.o,fd);save();closeSheet();render();toast(lp?so.name+'에도 반영했어요.':'저장했어요.');
     });
 }
 /* 작업실 프로젝트와 세부 목표 공유: 프로젝트에서 온 목표·되면 하기는 프로젝트의 세부 목표를 같이 쓴다 */
@@ -1800,6 +1811,11 @@ function linkedSrc(o){
   return null;
 }
 function linkedProj(o){var l=linkedSrc(o);return l?l.o:null}
+/* 최종 목표: 다 되면 어떤 상태인지. 세부 목표와 같이 프로젝트·연주곡과 나눠 쓴다 */
+function aimOwner(o){return subOwner(o).o}
+function aimHtml(o){var a=String(aimOwner(o).aim||'').trim();return a?'<div class="aim"><span>최종 목표</span>'+esc(a)+'</div>':''}
+function aimField(o,id,ph){return '<label class="f"><span>최종 목표 (선택)</span><input type="text" id="'+id+'" name="aim" value="'+esc(o&&o.aim||'')+'" maxlength="200" placeholder="'+ph+'" autocomplete="off"></label>'}
+function aimSave(o,fd){var a=String(fd.get('aim')||'').trim().slice(0,200);if(a)o.aim=a;else delete o.aim}
 function subOwner(o){var l=linkedSrc(o);if(l){if(!Array.isArray(l.o.subs))l.o.subs=[];return {o:l.o,kind:l.kind,id:l.o.id,name:l.name}}if(!Array.isArray(o.subs))o.subs=[];return {o:o,kind:null,id:o.id}}
 function projSubsHtml(p,kind){kind=kind||'proj';
   var sc=subCount(p.subs);
@@ -1829,16 +1845,17 @@ function maybeSheet(m){
   sheet(isNew?'되면 하기 추가':'되면 하기 수정',
     from+
     '<label class="f"><span>할 일'+(isNew&&from?' (선택)':'')+'</span><input type="text" id="mb-title" name="title" value="'+esc(m.title)+'" placeholder="예: 샘플 라이브러리 정리" autocomplete="off"></label>'+
+    aimField(isNew?null:aimOwner(m),'mb-aim','예: 폴더 정리까지 끝내기')+
     '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="mb-subs" name="subs" rows="3" placeholder="예: 킥·베이스 정리&#10;레퍼런스 곡과 비교">'+esc(subsText(isNew?[]:subOwner(m).o.subs))+'</textarea></label>'+numBox(isNew?null:subOwner(m).o)+(!isNew&&linkedSrc(m)?'<p class="help" style="margin-top:-8px">'+linkedSrc(m).name+'과 같은 세부 목표예요. 여기서 고치면 함께 반영됩니다.</p>':'')+
     '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','연주'],['job','알바'],['etc','기타']],m.cat)+'</fieldset>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="maybe-del" data-id="'+m.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">'+(isNew?'넣기':'저장')+'</button></div>',
     function(fd){
       var t=(fd.get('title')||'').trim(),picks=fd.getAll('pick'),n=0;
-      if(!isNew){if(!t)return ferr('할 일을 입력하세요.');m.title=t;m.cat=fd.get('cat')||'prod';var so=subOwner(m);so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';save();closeSheet();render();toast('저장했어요.');return}
+      if(!isNew){if(!t)return ferr('할 일을 입력하세요.');m.title=t;m.cat=fd.get('cat')||'prod';var so=subOwner(m);so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';aimSave(so.o,fd);save();closeSheet();render();toast('저장했어요.');return}
       if(!t&&!picks.length)return ferr('목록에서 고르거나 할 일을 직접 적어 주세요.');
       picks.forEach(function(v){var k=v.indexOf('|'),type=v.slice(0,k),id=v.slice(k+1),src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.tasks,id);if(!src)return;
         S.maybe.push({id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:false,doneAt:''});n++});
-      if(t){S.maybe.push({id:uid(),title:t,cat:fd.get('cat')||'prod',done:false,doneAt:'',subs:subsFromText(fd.get('subs'),[]),subsNum:fd.get('subsNum')==='1'});n++}
+      if(t){var nm={id:uid(),title:t,cat:fd.get('cat')||'prod',done:false,doneAt:'',subs:subsFromText(fd.get('subs'),[]),subsNum:fd.get('subsNum')==='1'};aimSave(nm,fd);S.maybe.push(nm);n++}
       save();closeSheet();render();toast('되면 하기에 '+n+'개 넣었어요.');
     });
 }
@@ -2567,7 +2584,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121403, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121404, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
