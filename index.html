@@ -460,8 +460,8 @@ hr{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
 .mm-open{display:grid;gap:6px;width:100%;padding:14px 44px 0 14px;text-align:left;border-radius:10px 10px 0 0}
 .mm-card:hover .mm-open,.mm-card:hover .mm-text{background:var(--hover)}
 .mm-text{display:grid;gap:6px;padding:6px 44px 12px 14px;border-radius:0 0 10px 10px;cursor:pointer}
-.mm-body a,.note a,.aim a,.nl a,.ck a{color:var(--prod-ink);text-decoration:underline;text-underline-offset:2px}
-.mm-body a:hover,.note a:hover,.aim a:hover{color:var(--acc-ink)}
+.mm-body a,.note a,.aim a,.nl a,.ck a,.sub a,.sub-ro a{color:var(--prod-ink);text-decoration:underline;text-underline-offset:2px}
+.mm-body a:hover,.note a:hover,.aim a:hover,.sub a:hover{color:var(--acc-ink)}
 .mm-open b{font-weight:600;overflow-wrap:anywhere}
 .mm-body{font-size:14px;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;line-height:1.6}
 .mm-when{font-size:12px;color:var(--ink-3)}
@@ -1795,8 +1795,8 @@ function numBox(o){return '<label class="num-opt"><input type="checkbox" name="s
 function subsList(subs,kind,owner,date,live){
   if(!subs||!subs.length)return '';var num=subsNumFor(subs);
   return '<ul class="subs'+(num?' num':'')+'">'+subs.map(function(x,i){var nb=num?'<span class="sub-no mono">'+(i+1)+'.</span>':'';
-    return live?'<li><button class="sub'+(x.done?' done':'')+'" data-act="sub-toggle" data-kind="'+kind+'" data-id="'+owner+'" data-date="'+(date||'')+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" aria-label="'+esc(x.text)+' '+(x.done?'완료 취소':'완료로 표시')+'"><i class="sub-box" aria-hidden="true">'+(x.done?ic('done'):'')+'</i>'+nb+'<span>'+esc(x.text)+'</span></button></li>'
-      :'<li class="sub-ro'+(num?' n':'')+'">'+nb+'<span>'+esc(x.text)+'</span></li>';
+    return live?'<li><button class="sub'+(x.done?' done':'')+'" data-act="sub-toggle" data-kind="'+kind+'" data-id="'+owner+'" data-date="'+(date||'')+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" aria-label="'+esc(x.text)+' '+(x.done?'완료 취소':'완료로 표시')+'"><i class="sub-box" aria-hidden="true">'+(x.done?ic('done'):'')+'</i>'+nb+'<span>'+linkify(x.text)+'</span></button></li>'
+      :'<li class="sub-ro'+(num?' n':'')+'">'+nb+'<span>'+linkify(x.text)+'</span></li>';
   }).join('')+'</ul>';
 }
 function goalDetailSheet(date,id){
@@ -2476,7 +2476,7 @@ var ACT={
 };
 document.addEventListener('click',function(e){ /* 체크 칸 안의 주소는 눌러도 체크되지 않게, 직접 연다 */
   var a=e.target.closest('a[href]');if(!a)return;
-  if(a.closest('label')){e.preventDefault();e.stopPropagation();try{window.open(a.href,'_blank','noopener')}catch(x){location.href=a.href}}
+  if(a.closest('label,button')){e.preventDefault();e.stopPropagation();try{window.open(a.href,'_blank','noopener')}catch(x){location.href=a.href}}
 },true);
 document.addEventListener('click',function(e){if(e.target.closest('a[href]'))return;var b=e.target.closest('[data-act]');if(!b||b.disabled)return;var f=ACT[b.dataset.act];if(f)f(b,e)});
 document.addEventListener('submit',function(e){e.preventDefault();if(e.target.id==='sheet-form'&&sheetSubmit)sheetSubmit(new FormData(e.target))});
@@ -2601,7 +2601,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121501, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121502, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
