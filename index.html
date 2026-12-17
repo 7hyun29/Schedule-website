@@ -82,6 +82,7 @@ main{max-width:1160px;margin:0 auto;padding:24px 20px 56px}
 .btn.prod{background:var(--prod);border-color:var(--prod);color:#fff}
 .btn.piano{background:var(--piano);border-color:var(--piano);color:#fff}
 .btn.ghost{background:none}
+.btn.warn{border-color:var(--piano);color:var(--piano-ink);background:var(--piano-wash)}
 .btn.danger{color:var(--alert);background:none}
 .btn[disabled]{opacity:.45;cursor:default}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;font-size:12px;line-height:1.6;background:var(--raised);color:var(--ink-2);white-space:nowrap}
@@ -950,7 +951,7 @@ function normalize(o){
       if(m.done&&m.doneAt&&m.doneAt<addD(today(),-60))return; /* 오래전에 끝낸 항목은 정리 */
       b.maybe.push(m);
     });
-    if(isObj(o.settings)){var bg=Math.round(+o.settings.blockGoal),bm=Math.round(+o.settings.blockMin);if(bg>=1&&bg<=8)b.settings.blockGoal=bg;if(bm>=5&&bm<=240)b.settings.blockMin=bm;if(o.settings.studioSort==='manual'||o.settings.studioSort==='due')b.settings.studioSort=o.settings.studioSort;if(Array.isArray(o.settings.seeded))b.settings.seeded=o.settings.seeded.filter(function(x){return typeof x==='string'}).slice(0,50)}
+    if(isObj(o.settings)){var bg=Math.round(+o.settings.blockGoal),bm=Math.round(+o.settings.blockMin);if(bg>=1&&bg<=8)b.settings.blockGoal=bg;if(bm>=5&&bm<=240)b.settings.blockMin=bm;if(o.settings.studioSort==='manual'||o.settings.studioSort==='due')b.settings.studioSort=o.settings.studioSort;if(o.settings.syncMode==='auto'||o.settings.syncMode==='manual')b.settings.syncMode=o.settings.syncMode;if(Array.isArray(o.settings.seeded))b.settings.seeded=o.settings.seeded.filter(function(x){return typeof x==='string'}).slice(0,50)}
     /* 예전에 목표·되면 하기에 따로 적은 세부 목표를 연결된 프로젝트·연습곡으로 옮긴다 (한 번만, 같은 문장은 합침) */
     (function(){
       var src=function(r){var m,x;if(!isObj(r))return null;if(r.type==='maybe'&&(m=find(b.maybe,r.id)))r=m.ref;if(!isObj(r))return null;
@@ -2616,7 +2617,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121802, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121803, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
@@ -2661,9 +2662,9 @@ function syncErr(e){
 }
 function syncUI(){
   var b=$('#btn-sync');if(!b)return;
-  var txt={loading:'동기화',unavailable:'동기화',out:'동기화 켜기',on:'동기화됨',saving:'저장 중…',error:'동기화 오류'}[sync.state]||'동기화';
+  var txt={loading:'동기화',unavailable:'동기화',out:'동기화 켜기',on:'동기화됨',saving:'저장 중…',error:'동기화 오류',pending:'올릴 내용 있음'}[sync.state]||'동기화';
   if(sync.choice)txt='기록 선택 필요';
-  b.textContent=txt;b.className='btn sm '+(sync.state==='error'||sync.choice?'danger':'ghost');
+  b.textContent=txt;b.className='btn sm '+(sync.state==='error'||sync.choice?'danger':sync.state==='pending'?'warn':'ghost');
   if($('#sync-sheet-mark'))syncSheet();
 }
 function syncInit(){
@@ -2844,6 +2845,8 @@ function mergeStates0(base,local,remote){
 }
 
 /* ---- 동기화 ---- */
+/* 기본은 수동: 버튼을 누를 때만 올리고 받는다 */
+function autoSync(){return S.settings.syncMode==='auto'}
 function sheetBusy(){return !$('#sheet').hidden&&!$('#sync-sheet-mark')}
 function conflictMsg(list){
   var n=list.length;
@@ -2853,10 +2856,29 @@ var BAD_MSG='클라우드의 기록을 읽을 수 없어 이 기기의 기록을
 function syncStart(u){
   sync.first=meta.uid!==u.uid;
   if(sync.first){meta={uid:u.uid,last:0,dirty:false,mod:0};saveMeta();setBase('')}
+  if(!autoSync()){syncPull(true);return}
+  syncListen();
+}
+function syncListen(){
+  if(sync.unsub)return;
   sync.unsub=docRef().onSnapshot(function(snap){
     if(snap.metadata.hasPendingWrites)return;
     if(!snap.exists&&snap.metadata.fromCache)return; /* 서버 확인 전의 빈 캐시는 "문서 없음"으로 보지 않는다 */
-    var d=snap.exists?snap.data():null;
+    handleDoc(snap.exists?snap.data():null);
+  },function(e){sync.state='error';sync.err=syncErr(e);syncUI()});
+}
+function syncUnlisten(){if(sync.unsub){try{sync.unsub()}catch(e){}sync.unsub=null}}
+/* 수동일 때 버튼을 누르면 클라우드를 한 번 읽는다 */
+function syncPull(quiet){
+  if(!sync.user)return;
+  sync.state='saving';syncUI();
+  docRef().get({source:'server'}).then(function(snap){
+    handleDoc(snap.exists?snap.data():null);
+    if(!quiet&&sync.state!=='error')toast('최신 상태입니다.');
+  },function(e){sync.state='error';sync.err=syncErr(e);syncUI()});
+}
+function handleDoc(d){
+  {
     if(sync.state==='error'&&!sync.bad){sync.state='on';sync.err=''}
     if(sync.choice){if(d)sync.choice=d;return}
     if(sync.first){
@@ -2873,7 +2895,7 @@ function syncStart(u){
       adopt(r,+d.updatedAt||0,false);return;
     }
     onRemote(d);
-  },function(e){sync.state='error';sync.err=syncErr(e);syncUI()});
+  }
 }
 /* 클라우드에서 새 내용이 왔을 때 */
 function onRemote(d){
@@ -2946,6 +2968,7 @@ function syncTouch(){
   if(cloudStr()===sync.lastStr)return;
   meta.dirty=true;meta.mod=Date.now();saveMeta();
   if(!sync.user)return;
+  if(!autoSync()){sync.state='pending';syncUI();return} /* 수동: 올릴 내용만 표시하고 기다린다 */
   sync.state='saving';syncUI();pushSoon(1200);
 }
 function pushSoon(ms){clearTimeout(sync.pushT);sync.pushT=setTimeout(function(){sync.pushT=null;pushNow()},ms)}
@@ -3015,7 +3038,7 @@ function finishPush(o){
   meta.last=o.ts;setBase(o.sent);
   meta.dirty=cloudStr()!==o.sent;if(meta.dirty)meta.mod=Date.now();saveMeta();
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
-  sync.at=o.ts;sync.err='';sync.bad=false;sync.state=meta.dirty?'saving':'on';
+  sync.at=o.ts;sync.err='';sync.bad=false;sync.state=meta.dirty?(autoSync()?'saving':'pending'):'on';
   var held=sync.held,again=sync.again;sync.held=null;sync.again=false;
   if(topUpSeries())save();
   if(replaced)render();
@@ -3046,22 +3069,35 @@ function syncSheet(){
   if(sync.state==='loading')body+='<p class="help">동기화 서버에 연결하고 있습니다.</p>';
   else if(sync.state==='unavailable')body+='<p class="help">지금 연 주소에서는 동기화를 쓸 수 없습니다. 아래 주소로 열면 Google 로그인으로 맥북, 윈도우, 휴대폰의 기록을 맞출 수 있습니다.</p><p><a href="https://7hyun29.github.io/Schedule-website/" style="color:var(--prod-ink);overflow-wrap:anywhere">https://7hyun29.github.io/Schedule-website/</a></p><p class="help">내려받은 파일을 직접 열었거나 인터넷이 끊겨 있으면 이 안내가 나옵니다. 기록은 이 브라우저에 그대로 저장됩니다.</p>';
   else if(!sync.user)body+='<p class="help">Google 계정으로 로그인하면 기록이 클라우드에 저장되고, 같은 계정으로 로그인한 다른 기기에 자동으로 반영됩니다.</p>'+(sync.err?'<p class="err" role="alert">'+esc(sync.err)+'</p>':'')+'<div class="sheet-foot"><span class="sp"></span><button type="button" class="btn primary" data-act="sync-login">Google 계정으로 로그인</button></div>';
-  else body+='<dl class="kv"><dt>계정</dt><dd style="overflow-wrap:anywhere">'+esc(sync.user.email||sync.user.displayName||'')+'</dd><dt>상태</dt><dd>'+(sync.state==='saving'?'저장 중…':sync.state==='error'?'오류':'최신 상태')+(meta.last?' · 마지막 동기화 '+new Date(meta.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'')+'</dd></dl>'+
+  else body+='<dl class="kv"><dt>계정</dt><dd style="overflow-wrap:anywhere">'+esc(sync.user.email||sync.user.displayName||'')+'</dd><dt>상태</dt><dd>'+(sync.state==='saving'?'저장 중…':sync.state==='error'?'오류':sync.state==='pending'?'올릴 내용 있음':'최신 상태')+(meta.last?' · 마지막 동기화 '+new Date(meta.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'')+'</dd></dl>'+
     (sync.err?'<p class="err" role="alert">'+esc(sync.err)+'</p>':'')+
     (sync.err&&sync.err.indexOf('무료 동기화')===0?'<p class="help">쓰는 양을 줄이려면 여러 기기를 동시에 켜 두지 마세요. 지금 기록은 [백업]에서 파일로 내려받아 둘 수 있어요.</p>':'')+
     (sync.bad?'<div class="stack"><button type="button" class="btn danger" data-act="sync-use-local">이 기기 기록으로 덮어쓰기</button></div>':'')+
-    '<p class="help">기록을 바꾸면 1~2초 뒤 자동으로 올라갑니다. 두 기기에서 동시에 고쳐도 서로 다른 항목은 함께 합쳐지고, 같은 항목을 서로 다르게 고치면 알려 드립니다. 연습 타이머는 기기마다 따로 돕니다.</p>'+
-    '<div class="sheet-foot"><button type="button" class="btn danger" data-act="sync-logout">로그아웃</button><span class="sp"></span><button type="button" class="btn" data-act="sync-now">지금 동기화</button></div>';
+    '<fieldset class="f"><legend>올리고 받는 방법</legend><div class="seg" role="group" aria-label="동기화 방법">'+
+      '<button type="button" data-act="sync-mode" data-v="manual" aria-pressed="'+(!autoSync())+'">내가 누를 때</button>'+
+      '<button type="button" data-act="sync-mode" data-v="auto" aria-pressed="'+autoSync()+'">자동</button></div>'+
+      '<p class="help">'+(autoSync()
+        ?'기록을 바꾸면 1~2초 뒤 저절로 올라가고, 다른 기기가 바꾸면 바로 받습니다.'
+        :'[지금 동기화]를 누를 때만 올리고 받습니다. 그 전까지 바꾼 내용은 이 기기에만 있어요. 무료 사용량을 아끼는 대신, 다른 기기에서 쓰기 전에 양쪽에서 한 번씩 눌러 주세요.')+'</p></fieldset>'+
+    '<p class="help">두 기기에서 동시에 고쳐도 서로 다른 항목은 함께 합쳐지고, 같은 항목을 서로 다르게 고치면 알려 드립니다. 타이머는 기기마다 따로 돕니다.</p>'+
+    '<div class="sheet-foot"><button type="button" class="btn danger" data-act="sync-logout">로그아웃</button><span class="sp"></span><button type="button" class="btn primary" data-act="sync-now">지금 동기화</button></div>';
   sheet('기기 간 동기화',body);
 }
 ACT['sync']=syncSheet;
 ACT['sync-login']=function(){sync.err='';try{firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(function(){closeSheet();toast('로그인했습니다. 기록을 맞추는 중입니다.')},function(e){sync.err=syncErr(e);syncUI()})}catch(e){sync.err=syncErr(e);syncUI()}};
 ACT['sync-logout']=function(){clearTimeout(sync.pushT);firebase.auth().signOut().then(function(){closeSheet();toast('로그아웃했습니다. 기록은 이 기기에 남아 있습니다.')})};
-ACT['sync-now']=function(){if(!sync.user)return;if(meta.dirty||cloudStr()!==sync.lastStr){pushNow();return}
-  docRef().get({source:'server'}).then(function(snap){onRemote(snap.exists?snap.data():null);toast('최신 상태입니다.')},function(e){sync.state='error';sync.err=syncErr(e);syncUI()})};
+ACT['sync-mode']=function(b){
+  var v=b.dataset.v;if((S.settings.syncMode||'manual')===v)return;
+  S.settings.syncMode=v;save();
+  if(v==='auto'){syncListen();if(meta.dirty)pushSoon(300);toast('바꾸면 저절로 올라갑니다.')}
+  else{syncUnlisten();toast('이제 [지금 동기화]를 누를 때만 올리고 받습니다.')}
+  syncUI();if(!$('#sheet').hidden)syncSheet();
+};
+ACT['sync-now']=function(){if(!sync.user)return;if(meta.dirty||cloudStr()!==sync.lastStr){pushNow({manual:true});return}
+  syncPull(false)};
 ACT['sync-use-cloud']=function(){var d=sync.choice,r=d&&parseRemote(d);sync.choice=null;closeSheet();if(!r)return;undoPatch=null;adopt(r,+d.updatedAt||0,false);toast('클라우드 기록을 불러왔습니다.')};
 ACT['sync-use-local']=function(){sync.choice=null;sync.bad=false;closeSheet();pushNow({force:true});toast('이 기기 기록을 클라우드에 올렸습니다.')};
-window.addEventListener('online',function(){if(sync.user&&meta.dirty)pushSoon(500)});
+window.addEventListener('online',function(){if(sync.user&&meta.dirty&&autoSync())pushSoon(500)});
 
 /* ---------- 시작 ---------- */
 $('#brand-icon').src=$('#app-icon').href;$('#touch-icon').href=$('#app-icon').href;
