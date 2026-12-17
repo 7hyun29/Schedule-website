@@ -1106,7 +1106,7 @@ function topUpSeries(){
   S.series.forEach(function(s){
     if(s.until||s.through>=trig)return;
     var from=addD(s.through,1),gapEnd=td; /* 앱을 오래 안 열었어도 빈 기간 없이 채운다 (지난 날짜는 밀린 일정으로 치지 않음) */
-    if(from<addD(td,-400))from=addD(td,-400);
+    if(from<addD(td,-60))from=addD(td,-60);
     var held=Object.create(null),ids=Object.create(null),skip=Object.create(null);
     S.tasks.forEach(function(t){ids[t.id]=1;if(t.seriesId===s.id)held[t.date]=1});
     (s.skip||[]).forEach(function(d){skip[d]=1});
@@ -2614,7 +2614,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121701, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121801, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
@@ -2651,6 +2651,10 @@ function syncErr(e){
     c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request'?'로그인을 취소했습니다.':
     c==='auth/operation-not-allowed'?'Firebase에서 Google 로그인이 꺼져 있습니다. Authentication의 로그인 방법에서 켜세요.':
     c==='unavailable'?'인터넷 연결을 확인하세요. 연결되면 자동으로 다시 시도합니다.':
+    c==='resource-exhausted'?'오늘 쓸 수 있는 무료 동기화 양을 다 썼어요. 기록은 이 기기에 그대로 있고, 한도가 풀리면(한국 시간으로 매일 오후 5시쯤) 저절로 다시 올라갑니다. 그때까지는 한 기기에서만 쓰는 게 안전해요.':
+    c==='deadline-exceeded'?'응답이 늦어 저장하지 못했습니다. 잠시 뒤 다시 시도합니다.':
+    c==='aborted'?'다른 기기가 같은 때에 저장해서 멈췄습니다. 잠시 뒤 다시 시도합니다.':
+    c==='unauthenticated'?'로그인이 풀렸습니다. 동기화 창에서 다시 로그인해 주세요.':
     '동기화하지 못했습니다'+(c?' ('+c+')':'')+'. 잠시 뒤 다시 시도하세요.';
 }
 function syncUI(){
@@ -2927,7 +2931,7 @@ function adopt(r,ts,notify){
   meta.last=ts;meta.dirty=false;saveMeta();
   setBase(cloudStr());
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
-  sync.at=ts;sync.state='on';sync.err='';sync.bad=false;
+  sync.at=ts;sync.state='on';sync.err='';sync.bad=false;sync.fails=0;
   if(topUpSeries())save();
   if(changed)render();
   syncUI();
@@ -2943,6 +2947,7 @@ function syncTouch(){
   sync.state='saving';syncUI();pushSoon(1200);
 }
 function pushSoon(ms){clearTimeout(sync.pushT);sync.pushT=setTimeout(function(){sync.pushT=null;pushNow()},ms)}
+var RETRY_MS=[15000,30000,60000,120000,300000,900000]; /* 실패할수록 뜸하게 */
 function pushFail(e){
   if(e&&e.code==='newer-app'){sync.pushing=false;newerApp();return}
   sync.pushing=false;sync.state='error';
@@ -2950,9 +2955,20 @@ function pushFail(e){
   if(c==='bad-remote'){sync.bad=true;sync.err=BAD_MSG}
   else{
     sync.err=syncErr(e);
-    if(c!=='permission-denied'&&c!=='unauthenticated'){clearTimeout(sync.retryT);sync.retryT=setTimeout(function(){sync.retryT=null;pushNow()},15000)}
+    if(c!=='permission-denied'&&c!=='unauthenticated'){
+      var ms=c==='resource-exhausted'?30*60000:RETRY_MS[Math.min(sync.fails||0,RETRY_MS.length-1)];
+      sync.fails=(sync.fails||0)+1;
+      clearTimeout(sync.retryT);sync.retryT=setTimeout(function(){sync.retryT=null;pushNow()},ms);
+    }
   }
   syncUI();
+}
+/* 어떤 까닭으로든 저장이 쉴 새 없이 되풀이되지 않게 막는다 (1분에 10번까지) */
+var pushLog=[];
+function pushAllowed(){
+  var now=Date.now();pushLog=pushLog.filter(function(t){return now-t<60000});
+  if(pushLog.length>=10)return false;
+  pushLog.push(now);return true;
 }
 /* 클라우드에 올린다. 읽고-쓰기를 한 트랜잭션으로 묶어, 그 사이 다른 기기가 쓴 내용을 덮어쓰지 않고 합친다. */
 function pushNow(opts){
@@ -2963,6 +2979,7 @@ function pushNow(opts){
   if(sync.pushing){sync.again=true;return}
   var local=cloudStr();
   if(!opts.force&&!meta.dirty&&local===sync.lastStr){syncUI();return}
+  if(!pushAllowed()){pushSoon(30000);return}
   var base=sync.lastStr,last=meta.last,out=null,ref=docRef();
   sync.pushing=true;sync.again=false;sync.state='saving';syncUI();
   firebase.firestore().runTransaction(function(tx){ /* 재시도될 수 있으므로 여기서는 이 기기 상태를 바꾸지 않는다 */
@@ -3029,6 +3046,7 @@ function syncSheet(){
   else if(!sync.user)body+='<p class="help">Google 계정으로 로그인하면 기록이 클라우드에 저장되고, 같은 계정으로 로그인한 다른 기기에 자동으로 반영됩니다.</p>'+(sync.err?'<p class="err" role="alert">'+esc(sync.err)+'</p>':'')+'<div class="sheet-foot"><span class="sp"></span><button type="button" class="btn primary" data-act="sync-login">Google 계정으로 로그인</button></div>';
   else body+='<dl class="kv"><dt>계정</dt><dd style="overflow-wrap:anywhere">'+esc(sync.user.email||sync.user.displayName||'')+'</dd><dt>상태</dt><dd>'+(sync.state==='saving'?'저장 중…':sync.state==='error'?'오류':'최신 상태')+(meta.last?' · 마지막 동기화 '+new Date(meta.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'')+'</dd></dl>'+
     (sync.err?'<p class="err" role="alert">'+esc(sync.err)+'</p>':'')+
+    (sync.err&&sync.err.indexOf('무료 동기화')===0?'<p class="help">쓰는 양을 줄이려면 여러 기기를 동시에 켜 두지 마세요. 지금 기록은 [백업]에서 파일로 내려받아 둘 수 있어요.</p>':'')+
     (sync.bad?'<div class="stack"><button type="button" class="btn danger" data-act="sync-use-local">이 기기 기록으로 덮어쓰기</button></div>':'')+
     '<p class="help">기록을 바꾸면 1~2초 뒤 자동으로 올라갑니다. 두 기기에서 동시에 고쳐도 서로 다른 항목은 함께 합쳐지고, 같은 항목을 서로 다르게 고치면 알려 드립니다. 연습 타이머는 기기마다 따로 돕니다.</p>'+
     '<div class="sheet-foot"><button type="button" class="btn danger" data-act="sync-logout">로그아웃</button><span class="sp"></span><button type="button" class="btn" data-act="sync-now">지금 동기화</button></div>';
