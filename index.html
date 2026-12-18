@@ -2681,7 +2681,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121901, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121902, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
@@ -2726,7 +2726,7 @@ function syncErr(e){
 }
 function syncUI(){
   var b=$('#btn-sync');if(!b)return;
-  var txt={loading:'동기화',unavailable:'동기화',out:'동기화 켜기',on:'동기화됨',saving:'저장 중…',error:'동기화 오류',pending:'올릴 내용 있음'}[sync.state]||'동기화';
+  var txt={loading:'동기화',unavailable:'동기화',out:'동기화 켜기',on:'동기화됨',saving:'저장 중…',error:'동기화 오류',pending:'올릴 내용 있음',pulling:'동기화 중…'}[sync.state]||'동기화';
   if(sync.choice)txt='기록 선택 필요';
   b.textContent=txt;b.className='btn sm '+(sync.state==='error'||sync.choice?'danger':sync.state==='pending'?'warn':'ghost');
   if($('#sync-sheet-mark'))syncSheet();
@@ -2934,12 +2934,16 @@ function syncListen(){
 function syncUnlisten(){if(sync.unsub){try{sync.unsub()}catch(e){}sync.unsub=null}}
 /* 수동일 때 버튼을 누르면 클라우드를 한 번 읽는다 */
 function syncPull(quiet){
-  if(!sync.user)return;
-  sync.state='saving';syncUI();
+  if(!sync.user||sync.pulling)return;
+  sync.pulling=true;sync.state='pulling';syncUI();
   docRef().get({source:'server'}).then(function(snap){
+    sync.pulling=false;
     handleDoc(snap.exists?snap.data():null);
-    if(!quiet&&sync.state!=='error')toast('최신 상태입니다.');
-  },function(e){sync.state='error';sync.err=syncErr(e);syncUI()});
+    /* 받아온 뒤 상태를 제자리로 (안 그러면 "동기화 중…"에서 멈춘 것처럼 보인다) */
+    if(!sync.pushing&&(sync.state==='pulling'||sync.state==='saving'))sync.state=meta.dirty?(autoSync()?'saving':'pending'):'on';
+    syncUI();
+    if(!quiet&&sync.state!=='error')toast(sync.state==='pending'?'받아왔어요. 올릴 내용이 남아 있으니 한 번 더 눌러 주세요.':'최신 상태입니다.');
+  },function(e){sync.pulling=false;sync.state='error';sync.err=syncErr(e);syncUI()});
 }
 function handleDoc(d){
   {
@@ -3133,7 +3137,7 @@ function syncSheet(){
   if(sync.state==='loading')body+='<p class="help">동기화 서버에 연결하고 있습니다.</p>';
   else if(sync.state==='unavailable')body+='<p class="help">지금 연 주소에서는 동기화를 쓸 수 없습니다. 아래 주소로 열면 Google 로그인으로 맥북, 윈도우, 휴대폰의 기록을 맞출 수 있습니다.</p><p><a href="https://7hyun29.github.io/Schedule-website/" style="color:var(--prod-ink);overflow-wrap:anywhere">https://7hyun29.github.io/Schedule-website/</a></p><p class="help">내려받은 파일을 직접 열었거나 인터넷이 끊겨 있으면 이 안내가 나옵니다. 기록은 이 브라우저에 그대로 저장됩니다.</p>';
   else if(!sync.user)body+='<p class="help">Google 계정으로 로그인하면 기록이 클라우드에 저장되고, 같은 계정으로 로그인한 다른 기기에 자동으로 반영됩니다.</p>'+(sync.err?'<p class="err" role="alert">'+esc(sync.err)+'</p>':'')+'<div class="sheet-foot"><span class="sp"></span><button type="button" class="btn primary" data-act="sync-login">Google 계정으로 로그인</button></div>';
-  else body+='<dl class="kv"><dt>계정</dt><dd style="overflow-wrap:anywhere">'+esc(sync.user.email||sync.user.displayName||'')+'</dd><dt>상태</dt><dd>'+(sync.state==='saving'?'저장 중…':sync.state==='error'?'오류':sync.state==='pending'?'올릴 내용 있음':'최신 상태')+(meta.last?' · 마지막 동기화 '+new Date(meta.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'')+'</dd></dl>'+
+  else body+='<dl class="kv"><dt>계정</dt><dd style="overflow-wrap:anywhere">'+esc(sync.user.email||sync.user.displayName||'')+'</dd><dt>상태</dt><dd>'+(sync.state==='saving'?'저장 중…':sync.state==='pulling'?'받아오는 중…':sync.state==='error'?'오류':sync.state==='pending'?'올릴 내용 있음':'최신 상태')+(meta.last?' · 마지막 동기화 '+new Date(meta.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'')+'</dd></dl>'+
     (sync.err?'<p class="err" role="alert">'+esc(sync.err)+'</p>':'')+
     (sync.err&&sync.err.indexOf('무료 동기화')===0?'<p class="help">쓰는 양을 줄이려면 여러 기기를 동시에 켜 두지 마세요. 지금 기록은 [백업]에서 파일로 내려받아 둘 수 있어요.</p>':'')+
     (sync.bad?'<div class="stack"><button type="button" class="btn danger" data-act="sync-use-local">이 기기 기록으로 덮어쓰기</button></div>':'')+
