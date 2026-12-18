@@ -311,6 +311,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .t-sub{color:var(--ink-2);margin-top:8px;font-size:14px}
 .t-side{display:grid;gap:10px;justify-items:start;min-width:250px}
 .t-btns{display:flex;gap:8px;flex-wrap:wrap}
+#audio-on[hidden]{display:none}
 .t-set{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--ink-2);flex-wrap:wrap}
 .t-set input{width:58px}
 select,input[type=text],input[type=url],input[type=number],input[type=date],input[type=time],textarea{background:var(--field);border:1px solid var(--field-line);border-radius:8px;padding:8px 10px;min-height:38px;width:100%;max-width:100%}
@@ -1414,7 +1415,39 @@ function metroNumber(value,min,max,fallback){var n=Number(value);return Number.i
 function metroStop(){}
 
 /* ---------- 타이머 ---------- */
-var audio=null;
+/* ---------- 알림음 ---------- */
+/* 소리 내는 장치(AudioContext)는 하나만 만든다. 새로 고침하면 사라지고, 브라우저는 사용자가 누르기 전에는 소리를 막는다.
+   그래서 타이머를 누를 때뿐 아니라 '새로 고침 뒤 첫 클릭·터치·키 입력'에서도 다시 만들고 깨운다. */
+var audio=null,beepAt=0,beepWant=0;
+function audioOn(){return !!audio&&audio.state==='running'}
+function audioNeed(){var t=S&&S.timer;return !!(t&&t.running&&t.mode==='pomo')&&!audioOn()} /* 포모도로가 도는데 아직 소리를 못 내는 상태 */
+function audioUI(){var b=$('#audio-on');if(b)b.hidden=!audioNeed()}
+function audioCtx(fromUser){ /* 있으면 그것을, 없으면 만든다. 사용자 조작이 한 번도 없었던 페이지에서는 만들지 않는다(브라우저 경고 방지) */
+  if(audio&&audio.state==='closed')audio=null;
+  if(audio)return audio;
+  var C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
+  try{
+    if(!fromUser&&navigator.userActivation&&!navigator.userActivation.hasBeenActive)return null;
+    audio=new C();
+    audio.onstatechange=function(){
+      if(audioOn()&&beepWant&&Date.now()-beepWant<2500){beepWant=0;beepPlay()} /* 울리려던 순간에 막혀 있다가 곧 열렸다면 지금 울린다 */
+      audioUI()};
+  }catch(e){audio=null}
+  return audio;
+}
+function audioWake(fromUser){ /* 소리를 낼 수 있게 깨운다. true면 지금 바로 소리를 낼 수 있다 */
+  var a=audioCtx(fromUser);if(!a)return false;
+  try{
+    if(a.state!=='running'){ /* suspended(막힘·절전) 또는 interrupted(iOS에서 다른 소리·백그라운드) */
+      var p=a.resume();if(p&&p.catch)p.catch(function(){});
+      if(fromUser){var s=a.createBufferSource();s.buffer=a.createBuffer(1,1,22050);s.connect(a.destination);s.start(0)} /* iOS는 무음을 한 번 틀어야 열린다 */
+    }
+  }catch(e){}
+  return a.state==='running';
+}
+function audioGesture(e){if(e&&e.target&&e.target.closest&&e.target.closest('#audio-on'))return; /* [알림음 켜기] 버튼은 자기 클릭에서 처리한다(누르는 순간 버튼이 사라져 클릭이 끊기지 않게) */
+  if(audioNeed())audioWake(true)}
+['pointerdown','touchend','click','keydown'].forEach(function(n){document.addEventListener(n,audioGesture,true)});
 function T(){
   if(!S.timer||typeof S.timer!=='object')S.timer={};
   var t=S.timer;
@@ -1454,9 +1487,16 @@ function tAdvance(){
   return ch;
 }
 function resetTimer(){var t=T();t.running=false;t.acc=0;t.startedAt=0;t.banked=0;t.round=1;t.phase='focus'}
+function beepPlay(){
+  try{var a=audio,o=a.createOscillator(),g=a.createGain(),n=a.currentTime;o.frequency.value=880;o.connect(g);g.connect(a.destination);
+    g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.25,n+.02);g.gain.exponentialRampToValueAtTime(.0001,n+.7);
+    o.onended=function(){try{o.disconnect();g.disconnect()}catch(e){}};o.start(n);o.stop(n+.75)}catch(e){}
+}
 function beep(){
-  try{if(!audio)return;var o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;o.connect(g);g.connect(audio.destination);
-    g.gain.setValueAtTime(.0001,audio.currentTime);g.gain.exponentialRampToValueAtTime(.25,audio.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.7);o.start();o.stop(audio.currentTime+.75)}catch(e){}
+  var now=Date.now();if(now-beepAt<800)return; /* 한 번의 전환에서 두 번 울리지 않게 */
+  beepAt=now;
+  if(audioWake(false)){beepPlay();return}
+  beepWant=now;audioUI(); /* 아직 막혀 있다. 2.5초 안에 열리면 그때 울리고, 아니면 버튼으로 안내한다 */
 }
 function tText(){
   var t=T(),g=tObj(),w=(g&&(g.kind==='piece'||tLinkedPiece(g)))?'연습':'집중';
@@ -1468,7 +1508,8 @@ function tModeSeg(){var t=T();return '<div class="seg" role="group" aria-label="
   (t.mode==='pomo'?'<div class="t-set"><label for="t-focus">집중</label><input type="number" id="t-focus" min="1" max="120" value="'+S.settings.focus+'" data-change="t-focus"><label for="t-rest">분 · 휴식</label><input type="number" id="t-rest" min="1" max="60" value="'+S.settings.rest+'" data-change="t-rest"><span>분</span></div>':'')}
 function tBtns(cls){var t=T();return '<div class="t-btns"><button class="btn '+cls+'" data-act="t-toggle">'+(t.running?ic('pause')+'일시정지':ic('play')+(tDirty()?'계속':'시작'))+'</button>'+
   '<button class="btn" data-act="t-finish"'+(tPracticed()<1000?' disabled':'')+'>끝내고 기록</button>'+
-  '<button class="btn ghost" data-act="t-reset"'+(tDirty()?'':' disabled')+'>초기화</button></div>'}
+  '<button class="btn ghost" data-act="t-reset"'+(tDirty()?'':' disabled')+'>초기화</button>'+
+  (t.mode==='pomo'?'<button class="btn" id="audio-on" data-act="audio-on"'+(audioNeed()?'':' hidden')+'>알림음 켜기</button>':'')+'</div>'}
 /* 오늘 화면 위쪽의 작은 타이머 (오늘의 목표·되면 하기용) */
 function focusBar(td){
   var t=T(),g=tObj();
@@ -1497,6 +1538,7 @@ function tickUI(){
   var x=tText(),r=$('#t-read'),s=$('#t-sub'),pill=$('#pill');
   if(r){r.textContent=x.read;r.classList.toggle('rest',x.rest)}
   if(s)s.textContent=x.sub;
+  audioUI();
   var g=tObj(),home=(!g||g.kind==='piece')?'piano':'today';
   if(t.running&&ui.view!==home){pill.textContent=x.read+((g&&innerWidth>=900)?' · '+g.title:''); /* 좁은 화면에서는 시간만 */pill.href='#'+home;pill.classList.add('on');pill.classList.toggle('prodish',!!g&&g.cat!=='piano')}else pill.classList.remove('on');
 }
@@ -2517,7 +2559,7 @@ var ACT={
     var t=T(),k=b.dataset.kind,id=b.dataset.id;
     if(tIsOn(k,id)){ACT['t-toggle']();return}
     if(!tSet(k,id,b.dataset.date))return;
-    try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}catch(e){}
+    audioWake(true);
     t.startedAt=Date.now();t.running=true;save();render();
     var el=$('#focus');if(el)el.scrollIntoView({behavior:'smooth',block:'nearest'});
     toast((T().mode==='pomo'?'포모도로 '+S.settings.focus+'분':'스톱워치')+' 시작');},
@@ -2525,9 +2567,12 @@ var ACT={
   't-mode':function(b){var t=T();if(t.mode===b.dataset.m)return;if(tDirty())return toast('지금 재던 시간을 먼저 기록하거나 초기화하세요.');t.mode=b.dataset.m;resetTimer();save();render()},
   't-toggle':function(){var t=T();
     if(t.running){t.acc=tElapsed();t.running=false}
-    else{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}catch(e){}t.startedAt=Date.now();t.running=true}
+    else{audioWake(true);t.startedAt=Date.now();t.running=true}
     save();render()},
   't-reset':function(){resetTimer();save();render()},
+  'audio-on':function(){ /* 소리가 막혀 있을 때 직접 켜기. 켜지면 짧게 한 번 울려서 알려 준다 */
+    beepWant=Date.now();if(audioWake(true)){beepWant=0;beepPlay()}audioUI();
+    setTimeout(function(){toast(audioOn()?'알림음이 켜졌어요. 집중·휴식이 바뀔 때 울립니다.':'소리를 켜지 못했어요. 기기 음소거와 브라우저 소리 설정을 확인해 주세요.',false,4200)},700)},
   'memo-check':function(){var ta=$('#f-pnote');if(ta)memoInsert(ta)},
   't-finish':function(){
     var t=T(),g=tObj();if(t.running){t.acc=tElapsed();t.running=false;save();render()}
@@ -2581,7 +2626,7 @@ document.addEventListener('keydown',function(e){
 });
 window.addEventListener('hashchange',route);
 var rz;window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(drawCharts,150)});
-document.addEventListener('visibilitychange',function(){if(document.hidden)metroStop();else{takeSnap('daily');checkUpdate();tickUI();if(topUpSeries()){save();render()}}});
+document.addEventListener('visibilitychange',function(){if(document.hidden)metroStop();else{takeSnap('daily');checkUpdate();if(audioNeed())audioWake(false);tickUI();if(topUpSeries()){save();render()}}});
 window.addEventListener('pagehide',metroStop);
 
 /* 오늘의 계획 동작 */
@@ -2681,7 +2726,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121903, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121904, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
@@ -3191,6 +3236,7 @@ if(meta.uid){if(meta.dirty)sync.lastStr=readBase();else setBase(cloudStr())}
 if(topUpSeries())save();
 route();
 if(loadWarn)toast(loadWarn,false,9000);
+else if(audioNeed())setTimeout(function(){if(audioNeed())toast('타이머가 돌고 있어요. 알림음을 켜려면 화면을 한 번 눌러 주세요.',false,5000)},1200);
 setInterval(tickUI,500);
 syncUI();syncInit();
 try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(function(d){dl=d||null},function(){})}catch(e){}
