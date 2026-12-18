@@ -289,9 +289,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .aim{display:flex;gap:7px;align-items:baseline;margin:2px 0 0;padding:7px 10px;border-radius:9px;background:var(--raised);font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
 .aim>span{flex:none;font-size:11px;font-weight:700;letter-spacing:.02em;color:var(--acc-ink)}
 .goal .aim,.maybe .aim{margin:6px 0 0 44px}
+.g-keys{margin:8px 0 2px 44px}
+.g-keys .keychip{min-width:42px;padding:6px 9px;font-size:12px}
 .goal.piano .aim>span{color:var(--piano-ink)} .goal.prod .aim>span{color:var(--prod-ink)}
 .card .aim{margin-top:4px}
-@media (max-width:768px){.goal .aim,.maybe .aim{margin-left:40px}}
+@media (max-width:768px){.goal .aim,.maybe .aim{margin-left:40px}.g-keys{margin-left:40px}}
 .lnk{color:var(--acc-ink);font-weight:600;text-decoration:underline}
 .fc-x{flex:none;width:32px;height:32px;border-radius:8px;color:var(--ink-3);display:grid;place-items:center}
 .fc-x:hover{background:var(--raised);color:var(--ink)}
@@ -1364,6 +1366,17 @@ function cleanKeys(a){
   a.forEach(function(x){if(typeof x==='string'&&KEY_ORD[x]!==undefined&&!seen[x]){seen[x]=1;out.push(x)}});
   return out.sort(function(x,y){return KEY_ORD[x]-KEY_ORD[y]});
 }
+/* 오늘의 목표에서도 그 곡의 연습 조를 보고 체크할 수 있게 */
+function goalKeys(g){
+  if(!g.ref||g.ref.type!=='piece')return '';
+  var p=find(S.pieces,g.ref.id);if(!p)return '';
+  var ks=cleanKeys(p.keys);if(!ks.length)return '';
+  var dn=cleanKeys(p.keysDone).filter(function(x){return ks.indexOf(x)>=0});
+  return '<div class="keys g-keys"><div class="keys-h"><span>연습 조</span><b class="mono">'+dn.length+' / '+ks.length+'</b>'+
+    '<button class="btn sm ghost" data-act="keys-pick" data-id="'+p.id+'">조 고르기</button></div>'+
+    '<div class="keychips">'+ks.map(function(k){var on=dn.indexOf(k)>=0;
+      return '<button class="keychip'+(on?' on':'')+'" data-act="key-done" data-id="'+p.id+'" data-k="'+k+'" aria-pressed="'+on+'" aria-label="'+keyName(k)+(on?' 익힘 지우기':' 익힘 표시')+'">'+keyName(k)+'</button>'}).join('')+'</div></div>';
+}
 function keyRow(p){
   var ks=cleanKeys(p.keys),dn=cleanKeys(p.keysDone).filter(function(x){return ks.indexOf(x)>=0});
   return '<div class="keys"><div class="keys-h"><span>연습 조</span>'+
@@ -1535,7 +1548,7 @@ function goalsPanel(td){
     var so=subOwner(g),gsubs=so.o.subs,sc=subCount(gsubs);
     var mv=ro?'<span class="mv-mini">'+dragHandle(g.title)+'<button data-act="gmove" data-id="'+g.id+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="'+esc(g.title)+' 위로">↑</button><button data-act="gmove" data-id="'+g.id+'" data-dir="1"'+(i===arr.length-1?' disabled':'')+' aria-label="'+esc(g.title)+' 아래로">↓</button></span>':'';
     return '<li class="goal '+g.cat+(g.done?' done':'')+'"'+(ro?' data-dg="goals" data-id="'+g.id+'"':'')+'><div class="g-row"><button class="g-check" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+' '+(g.done?'완료 취소':'완료로 표시')+'">'+(g.done?ic('done'):ic('todo'))+'</button>'+
-      '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+(itemSec(g)?' · '+fmtDur(itemSec(g)):'')+'</span></button>'+timerBtn('goal',g,td)+mv+'</div>'+aimHtml(g)+
+      '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+(itemSec(g)?' · '+fmtDur(itemSec(g)):'')+'</span></button>'+timerBtn('goal',g,td)+mv+'</div>'+aimHtml(g)+goalKeys(g)+
       (gsubs.length?subsList(gsubs,so.kind||'goal',so.id,td,true)+'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">'+ic('plus')+'세부 목표 고치기·추가</button>':'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
   };
   var group=function(name,list,empty,cat){
@@ -2668,7 +2681,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121805, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121901, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
