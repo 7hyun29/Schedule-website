@@ -267,6 +267,22 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .fc-info b{font-size:15px;overflow-wrap:anywhere}
 .fc-info span{font-size:12px;color:var(--ink-2)}
 .fc-day{color:var(--ink-3)!important}
+.keys{margin:6px 0 2px}
+.keys-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.keys-h b{color:var(--piano-ink);font-weight:700}
+.keys-h .btn{margin-left:auto}
+.keychips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.keychip{min-width:46px;padding:7px 10px;border-radius:9px;border:1px solid var(--field-line);background:var(--surface);font:600 13px/1 var(--f-body);color:var(--ink-2)}
+.keychip:hover{border-color:var(--piano)}
+.keychip.on{background:var(--piano);border-color:var(--piano);color:#fff}
+.keygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.keybox{display:grid;gap:2px;padding:10px 8px;border-radius:10px;border:1px solid var(--field-line);background:var(--surface);text-align:center}
+.keybox b{font:700 15px/1.2 var(--f-body);color:var(--ink)}
+.keybox span{font-size:11px;color:var(--ink-3)}
+.keybox:hover{border-color:var(--piano)}
+.keybox.on{background:var(--piano-wash);border-color:var(--piano)}
+.keybox.on b{color:var(--piano-ink)}
+@media (max-width:768px){.keychip{min-width:52px;padding:9px 10px}}
 .g-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
 .g-add input{flex:1 1 150px;min-width:0}
 .g-add .btn{flex:none}
@@ -910,6 +926,8 @@ function normalize(o){
       });
       if(p.star!==true)delete p.star;
       p.aim=String(p.aim==null?'':p.aim).trim().slice(0,200);if(!p.aim)delete p.aim;
+      p.keys=cleanKeys(p.keys);p.keysDone=cleanKeys(p.keysDone).filter(function(x){return p.keys.indexOf(x)>=0});
+      if(!p.keys.length)delete p.keys;if(!p.keysDone||!p.keysDone.length)delete p.keysDone;
       b.pieces.push(p);
     });
     if(st){
@@ -1333,10 +1351,43 @@ function logForm(p,preSec,fromTimer,after){
       save();closeSheet();render();toast('연습 기록을 저장했습니다.');
     });
 }
+/* 12조: 연습 중인 조를 골라 두고, 끝낸 조를 체크한다 */
+var KEYS12=[
+  {id:'C',n:'C',s:'조표 없음'},{id:'Db',n:'C♯/D♭',s:'♯7 · ♭5'},{id:'D',n:'D',s:'♯2'},{id:'Eb',n:'E♭',s:'♭3'},
+  {id:'E',n:'E',s:'♯4'},{id:'F',n:'F',s:'♭1'},{id:'Gb',n:'F♯/G♭',s:'♯6 · ♭6'},{id:'G',n:'G',s:'♯1'},
+  {id:'Ab',n:'A♭',s:'♭4'},{id:'A',n:'A',s:'♯3'},{id:'Bb',n:'B♭',s:'♭2'},{id:'B',n:'B/C♭',s:'♯5 · ♭7'}];
+var KEY_ORD={};KEYS12.forEach(function(k,i){KEY_ORD[k.id]=i});
+function keyName(id){var i=KEY_ORD[id];return i===undefined?id:KEYS12[i].n}
+function cleanKeys(a){
+  if(!Array.isArray(a))return [];
+  var seen={},out=[];
+  a.forEach(function(x){if(typeof x==='string'&&KEY_ORD[x]!==undefined&&!seen[x]){seen[x]=1;out.push(x)}});
+  return out.sort(function(x,y){return KEY_ORD[x]-KEY_ORD[y]});
+}
+function keyRow(p){
+  var ks=cleanKeys(p.keys),dn=cleanKeys(p.keysDone).filter(function(x){return ks.indexOf(x)>=0});
+  return '<div class="keys"><div class="keys-h"><span>연습 조</span>'+
+    (ks.length?'<b class="mono">'+dn.length+' / '+ks.length+'</b>':'')+
+    '<button class="btn sm ghost" data-act="keys-pick" data-id="'+p.id+'">'+(ks.length?'조 고르기':'＋ 조 고르기')+'</button></div>'+
+    (ks.length?'<div class="keychips">'+ks.map(function(k){var on=dn.indexOf(k)>=0;
+      return '<button class="keychip'+(on?' on':'')+'" data-act="key-done" data-id="'+p.id+'" data-k="'+k+'" aria-pressed="'+on+'" aria-label="'+keyName(k)+(on?' 익힘 지우기':' 익힘 표시')+'">'+keyName(k)+'</button>'}).join('')+'</div>'
+      :'<p class="help">돌려 가며 연습할 조를 골라 두세요. 익숙해지면 하나씩 더하면 돼요.</p>')+'</div>';
+}
+function keysSheet(p){
+  var ks=cleanKeys(p.keys);
+  sheet(p.title+' · 연습 조',
+    '<p class="help">지금 돌릴 조를 고르세요. 고른 조는 곡 카드에 나오고, 거기서 익힌 조를 체크합니다.</p>'+
+    '<div class="keygrid">'+KEYS12.map(function(k){var on=ks.indexOf(k.id)>=0;
+      return '<button type="button" class="keybox'+(on?' on':'')+'" data-act="key-pick" data-id="'+p.id+'" data-k="'+k.id+'" aria-pressed="'+on+'"><b>'+k.n+'</b><span>'+k.s+'</span></button>'}).join('')+'</div>'+
+    '<div class="t-btns" style="margin-top:12px"><button type="button" class="btn sm" data-act="keys-all" data-id="'+p.id+'">12조 모두</button><button type="button" class="btn sm ghost" data-act="keys-clear" data-id="'+p.id+'">조 비우기</button><button type="button" class="btn sm ghost" data-act="keys-reset" data-id="'+p.id+'">익힘 표시 지우기</button></div>'+
+    '<div class="sheet-foot"><span class="sp"></span><button type="button" class="btn primary">닫기</button></div>',
+    function(){closeSheet()});
+}
 function pieceCard(p,mv){
   var open=ui.openLogs[p.id],logs=open?p.logs:p.logs.slice(0,2);
   return '<article class="card'+(mv?' moving':'')+'"'+(mv?' data-dg="piece" data-id="'+p.id+'"':'')+'>'+(mv||'')+'<div class="card-h">'+starBtn('piece',p)+'<div class="card-t"><h3>'+esc(p.title)+'</h3><div class="sub">'+esc(p.composer||'')+'</div></div></div>'+aimHtml(p)+
     projSubsHtml(p,'piece')+
+    keyRow(p)+
     '<dl class="kv"><dt>집중 구간</dt><dd>'+esc(p.section||'정하지 않음')+'</dd><dt>누적 연습</dt><dd>'+fmtDur(pieceTotal(p))+' · '+p.logs.length+'회</dd></dl>'+
     '<div class="card-f"><div class="t-btns"><button class="btn sm piano" data-act="t-pick" data-id="'+p.id+'">'+ic('play')+'타이머로 연습</button><button class="btn sm" data-act="add-log" data-id="'+p.id+'">일지 쓰기</button></div><div class="t-btns"><button class="btn sm ghost" data-act="piece-done" data-id="'+p.id+'">완료</button><button class="btn sm ghost" data-act="edit-piece" data-id="'+p.id+'">수정</button></div></div>'+
     (p.logs.length?'<div class="logs">'+logs.map(function(l){return '<div class="log"><div class="lh"><span class="mono">'+fmtShort(l.date)+'</span>'+(l.sec?'<span>'+fmtDur(l.sec)+'</span>':'')+'<button data-act="del-log" data-id="'+p.id+'" data-log="'+l.id+'" aria-label="이 기록 삭제">삭제</button></div>'+(l.text?'<p class="note">'+linkify(l.text)+'</p>':'')+'</div>'}).join('')+
@@ -2617,7 +2668,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121803, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121804, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
@@ -3086,6 +3137,21 @@ function syncSheet(){
 ACT['sync']=syncSheet;
 ACT['sync-login']=function(){sync.err='';try{firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(function(){closeSheet();toast('로그인했습니다. 기록을 맞추는 중입니다.')},function(e){sync.err=syncErr(e);syncUI()})}catch(e){sync.err=syncErr(e);syncUI()}};
 ACT['sync-logout']=function(){clearTimeout(sync.pushT);firebase.auth().signOut().then(function(){closeSheet();toast('로그아웃했습니다. 기록은 이 기기에 남아 있습니다.')})};
+ACT['keys-pick']=function(b){var p=find(S.pieces,b.dataset.id);if(p)keysSheet(p)};
+ACT['key-pick']=function(b){
+  var p=find(S.pieces,b.dataset.id);if(!p)return;var k=b.dataset.k,ks=cleanKeys(p.keys),i=ks.indexOf(k);
+  if(i>=0)ks.splice(i,1);else ks.push(k);
+  p.keys=cleanKeys(ks);save();render();keysSheet(p);
+};
+ACT['key-done']=function(b){
+  var p=find(S.pieces,b.dataset.id);if(!p)return;var k=b.dataset.k,dn=cleanKeys(p.keysDone),i=dn.indexOf(k);
+  if(i>=0)dn.splice(i,1);else dn.push(k);
+  p.keysDone=cleanKeys(dn);save();render();
+  var nb=document.querySelector('[data-act="key-done"][data-id="'+p.id+'"][data-k="'+k+'"]');if(nb)nb.focus({preventScroll:true});
+};
+ACT['keys-all']=function(b){var p=find(S.pieces,b.dataset.id);if(!p)return;p.keys=KEYS12.map(function(k){return k.id});save();render();keysSheet(p)};
+ACT['keys-clear']=function(b){var p=find(S.pieces,b.dataset.id);if(!p)return;p.keys=[];save();render();keysSheet(p)};
+ACT['keys-reset']=function(b){var p=find(S.pieces,b.dataset.id);if(!p)return;p.keysDone=[];save();render();keysSheet(p);toast('익힘 표시를 지웠어요.')};
 ACT['sync-mode']=function(b){
   var v=b.dataset.v;if((S.settings.syncMode||'manual')===v)return;
   S.settings.syncMode=v;save();
