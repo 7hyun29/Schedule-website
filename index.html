@@ -943,7 +943,7 @@ function normalize(o){
       if(!isObj(x)||!isDate(x.id)||find(b.days,x.id))return;
       var d=Object.assign({},x),gs=Object.create(null),bs=Object.create(null);
       d.wake=cleanTime(d.wake);
-      d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,6).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);g.sec=Math.max(0,Math.round(+g.sec||0))||undefined;if(!g.sec)delete g.sec;g.aim=String(g.aim==null?'':g.aim).trim().slice(0,200);if(!g.aim)delete g.aim;return g});
+      d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,200).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);g.sec=Math.max(0,Math.round(+g.sec||0))||undefined;if(!g.sec)delete g.sec;g.aim=String(g.aim==null?'':g.aim).trim().slice(0,200);if(!g.aim)delete g.aim;return g});
       d.blocks=(Array.isArray(d.blocks)?d.blocks:[]).filter(isObj).map(function(k){k=Object.assign({},k);k.id=uniqId(k.id,bs);if(!has(CAT,k.cat))k.cat='prod';k.min=Math.max(1,Math.min(600,Math.round(+k.min)||50));k.goal=cleanId(k.goal);k.title=k.title==null?'':String(k.title);return k});
       d.focusSec=Math.max(0,Math.round(+d.focusSec||0))||undefined;if(!d.focusSec)delete d.focusSec;
       d.routine=isObj(d.routine)?Object.keys(d.routine).reduce(function(a,key){if(d.routine[key]===true)a[key]=true;return a},{}):{};
@@ -2681,7 +2681,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121902, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026121903, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
