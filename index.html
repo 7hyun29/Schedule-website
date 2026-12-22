@@ -1656,11 +1656,15 @@ function goalPickSheet(date,grp){
         if(!prev&&(type==='proj'||type==='piece'))old.forEach(function(x){if(!prev&&srcKey(x)===type+':'+id)prev=x}); /* 되면 하기로 올렸던 같은 프로젝트·곡이면 그 목표(완료·세부 목표)를 이어 쓴다 */
         if(type==='custom'){g=prev||find(old,id);if(g)goals.push(g);return}
         var src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.maybe,id);if(!src)return;
+        var cat0=type==='proj'?'prod':type==='piece'?'piano':src.cat,twin=null;
+        if(!prev)old.forEach(function(x){if(!twin&&!gSrcKey(x)&&gTitleKey(x)===gTitleKey({title:src.name||src.title,cat:cat0}))twin=x}); /* 같은 이름으로 직접 적어 둔 목표 → 완료·세부 목표·시간을 이어받는다 */
+        if(twin){var gT={id:uid(),title:src.name||src.title,cat:cat0,ref:{type:type,id:id},done:false,subs:[]};mergeGoalInto(gT,twin);goals.push(gT);return}
         goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false,subs:prev?(prev.subs||[]):(type==='maybe'&&!linkedSrc(src)?JSON.parse(JSON.stringify(src.subs||[])).map(function(x){x.done=false;return x}):[]),subsNum:prev?!!prev.subsNum:(type==='maybe'&&!linkedSrc(src)?!!src.subsNum:false)});
       });
       [['newWork','prod'],['newKey','piano']].forEach(function(x){var t=(fd.get(x[0])||'').trim();if(t){var gid=uid();goals.push({id:gid,title:t,cat:x[1],ref:{type:'custom',id:gid},done:false})}});
       goals.sort(function(a,b){return (isPianoGoal(a)?1:0)-(isPianoGoal(b)?1:0)});
       goals=goals.slice();
+      var dd2=dedupeGoals(goals);goals=dd2.list;dupN+=dd2.n; /* 직접 적은 것과 목록에서 고른 것이 같은 이름이면 하나로 */
       dd.goals=goals;if(dupN)setTimeout(function(){toast('겹치는 목표 '+dupN+'개는 한 번만 넣었어요.')},50);save();closeSheet();render();toast(isT?'오늘의 목표를 정했어요.':'내일 목표를 정해 뒀어요.');
     });
   goalCount();
@@ -1941,6 +1945,37 @@ function aimHtml(o){var a=String(aimOwner(o).aim||'').trim();return a?'<div clas
 function aimField(o,id,ph){return '<label class="f"><span>최종 목표 (선택)</span><input type="text" id="'+id+'" name="aim" value="'+esc(o&&o.aim||'')+'" maxlength="200" placeholder="'+ph+'" autocomplete="off"></label>'}
 function aimSave(o,fd){var a=String(fd.get('aim')||'').trim().slice(0,200);if(a)o.aim=a;else delete o.aim}
 function subOwner(o){var l=linkedSrc(o);if(l){if(!Array.isArray(l.o.subs))l.o.subs=[];return {o:l.o,kind:l.kind,id:l.o.id,name:l.name}}if(!Array.isArray(o.subs))o.subs=[];return {o:o,kind:null,id:o.id}}
+/* ---------- 같은 목표가 두 번 들어가지 않게 ----------
+   같은 날의 목표 중 (1) 같은 프로젝트·연주곡·되면 하기를 가리키거나 (2) 작업/건반 같은 쪽에서 이름이 같으면 같은 목표로 본다.
+   직접 적은 것과 목록에서 가져온 것이 겹치면 가져온 쪽(연결된 쪽)을 남기고, 완료·세부 목표·잰 시간은 합친다. */
+function gTitleKey(g){return (isPianoGoal(g)?'k|':'w|')+String(g&&g.title||'').trim().replace(/\s+/g,' ').toLowerCase()}
+function gSrcKey(g){var l=linkedSrc(g);if(l)return l.kind+':'+l.o.id;var r=g&&g.ref;return r&&r.type&&r.type!=='custom'?r.type+':'+r.id:''}
+function goalKeysOf(g){var k=[gTitleKey(g)],sk=gSrcKey(g);if(sk)k.unshift(sk);return k}
+function sameGoalIn(list,g){var ks=goalKeysOf(g);return list.some(function(x){return x!==g&&goalKeysOf(x).some(function(k){return ks.indexOf(k)>=0})})}
+function mergeGoalInto(keep,dup){
+  keep.done=!!(keep.done||dup.done);
+  var sec=(+keep.sec||0)+(+dup.sec||0);if(sec)keep.sec=sec;
+  if(!keep.aim&&dup.aim)keep.aim=dup.aim;
+  var from=subOwner(dup).o.subs||[],to=subOwner(keep).o;if(from!==to.subs){var have=Object.create(null);(to.subs||[]).forEach(function(x){have[String(x.text||'').trim()]=1});
+    from.forEach(function(x){var t=String(x.text||'').trim();if(t&&!have[t]){have[t]=1;to.subs.push(JSON.parse(JSON.stringify(x)))}})}
+}
+function dedupeGoals(list){
+  var out=[],at=Object.create(null),n=0;
+  list.forEach(function(g){
+    var ks=goalKeysOf(g),hit=-1;ks.forEach(function(k){if(hit<0&&at[k]!==undefined)hit=at[k]});
+    if(hit<0){ks.forEach(function(k){at[k]=out.length});out.push(g);return}
+    n++;var keep=out[hit];
+    if(!gSrcKey(keep)&&gSrcKey(g)){mergeGoalInto(g,keep);out[hit]=g;keep=g}else mergeGoalInto(keep,g); /* 연결된 쪽을 남긴다 */
+    goalKeysOf(keep).forEach(function(k){if(at[k]===undefined)at[k]=hit});
+  });
+  return {list:out,n:n};
+}
+function dedupeAllGoals(){
+  var n=0;(S.days||[]).forEach(function(d){if(!d.goals||d.goals.length<2)return;var r=dedupeGoals(d.goals);if(r.n){d.goals=r.list;n+=r.n}});
+  return n;
+}
+/* 앱을 열 때·받아올 때·불러올 때 한 번씩 정리한다 */
+function tidyState(){var a=topUpSeries(),b=dedupeAllGoals();return !!(a||b)}
 function projSubsHtml(p,kind){kind=kind||'proj';
   var sc=subCount(p.subs);
   if(!sc)return '<button class="sub-add" style="margin:0" data-act="'+kind+'-subs" data-id="'+p.id+'">+ 세부 목표 적기</button>';
@@ -2125,7 +2160,7 @@ function closeDaySheet(to){
       left.forEach(function(g){
         if(ids.indexOf(g.id)<0)return;
         /* 내일 목표에 이미 같은 것이 있으면(같은 프로젝트·곡, 또는 같은 분류의 같은 이름) 두 번 넣지 않는다 */
-        var same=nd.goals.some(function(x){return x.from===g.id||(x.ref&&g.ref&&x.ref.type!=='custom'&&x.ref.type===g.ref.type&&x.ref.id===g.ref.id)||(x.cat===g.cat&&x.title.trim()===g.title.trim())});
+        var same=nd.goals.some(function(x){return x.from===g.id})||sameGoalIn(nd.goals,g);
         if(same){dup++;return}
         var linked=!!linkedSrc(g),nid=uid(),copy={id:nid,title:g.title,cat:g.cat,ref:linked?JSON.parse(JSON.stringify(g.ref)):{type:'custom',id:nid},done:false,subs:linked?[]:JSON.parse(JSON.stringify(g.subs||[])),subsNum:!!g.subsNum,carried:td,from:g.id};
         nd.goals.push(copy);moved++;
@@ -2463,7 +2498,7 @@ function importText(txt){
   if(rawN>0&&goodN===0)return ferr('백업 파일에서 읽을 수 있는 기록이 없습니다. 파일이 손상됐을 수 있어 현재 기록은 그대로 두었습니다.');
   var lost=rawN-goodN;
   metroStop();closeSheet();
-  takeSnap('before-import');withUndo(lost>0?'기록을 불러왔습니다. 읽을 수 없는 항목 '+lost+'개는 건너뛰었습니다.':'기록을 불러왔습니다.',function(){S=n;resetTimer();topUpSeries()});
+  takeSnap('before-import');withUndo(lost>0?'기록을 불러왔습니다. 읽을 수 없는 항목 '+lost+'개는 건너뛰었습니다.':'기록을 불러왔습니다.',function(){S=n;resetTimer();tidyState()});
 }
 function exportFile(){
   var data=exportText(),name='studio-log-'+today()+'.json';
@@ -2626,7 +2661,7 @@ document.addEventListener('keydown',function(e){
 });
 window.addEventListener('hashchange',route);
 var rz;window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(drawCharts,150)});
-document.addEventListener('visibilitychange',function(){if(document.hidden)metroStop();else{takeSnap('daily');checkUpdate();if(audioNeed())audioWake(false);tickUI();if(topUpSeries()){save();render()}}});
+document.addEventListener('visibilitychange',function(){if(document.hidden)metroStop();else{takeSnap('daily');checkUpdate();if(audioNeed())audioWake(false);tickUI();if(tidyState()){save();render()}}});
 window.addEventListener('pagehide',metroStop);
 
 /* 오늘의 계획 동작 */
@@ -2686,7 +2721,7 @@ ACT['goal-add']=function(b){
   var cat=b.dataset.cat,date=b.dataset.date||today(),el=$('#ga-'+cat+'-'+date);
   var t=el?el.value.trim():'';if(!t){if(el)el.focus();return}
   var d=dayRec(date,true);
-  if(d.goals.some(function(g){return g.cat===cat&&g.title.trim()===t})){if(el)el.select();return toast('같은 이름의 할 일이 이미 있어요.')}
+  if(sameGoalIn(d.goals,{title:t,cat:cat})){if(el)el.select();return toast('같은 이름의 할 일이 이미 있어요.')}
   var gid=uid();d.goals.push({id:gid,title:t.slice(0,120),cat:cat,ref:{type:'custom',id:gid},done:false,subs:[]});
   if(el)el.value='';save();render();
   var nx=$('#ga-'+cat+'-'+date);if(nx)nx.focus({preventScroll:true});
@@ -2726,7 +2761,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026121904, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2026122301, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
 var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
@@ -3069,7 +3104,7 @@ function adopt(r,ts,notify){
   setBase(cloudStr());
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
   sync.at=ts;sync.state='on';sync.err='';sync.bad=false;sync.fails=0;
-  if(topUpSeries())save();
+  if(tidyState())save();
   if(changed)render();
   syncUI();
   if(changed&&notify)toast('다른 기기에서 바뀐 기록을 불러왔습니다.');
@@ -3153,7 +3188,7 @@ function finishPush(o){
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
   sync.at=o.ts;sync.err='';sync.bad=false;sync.state=meta.dirty?(autoSync()?'saving':'pending'):'on';
   var held=sync.held,again=sync.again;sync.held=null;sync.again=false;
-  if(topUpSeries())save();
+  if(tidyState())save();
   if(replaced)render();
   syncUI();
   conflicts=uniqList(conflicts);
@@ -3233,7 +3268,7 @@ setTimeout(function(){checkUpdate(true)},4000);setInterval(function(){checkUpdat
 S=load();takeSnap('daily');if(!isDate(S.curDay)){S.curDay=clockDay();save()}ui.calCursor=ui.calSel=ui.calToday=today();T();applyPt();seedTips();
 /* 합칠 때의 기준: 올리지 못한 변경이 있으면 저장해 둔 기준을, 없으면 지금 상태를 기준으로 삼는다 */
 if(meta.uid){if(meta.dirty)sync.lastStr=readBase();else setBase(cloudStr())}
-if(topUpSeries())save();
+if(tidyState())save();
 route();
 if(loadWarn)toast(loadWarn,false,9000);
 else if(audioNeed())setTimeout(function(){if(audioNeed())toast('타이머가 돌고 있어요. 알림음을 켜려면 화면을 한 번 눌러 주세요.',false,5000)},1200);
