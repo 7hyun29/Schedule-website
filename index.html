@@ -91,6 +91,7 @@ main{max-width:1160px;margin:0 auto;padding:24px 20px 56px}
 .empty{color:var(--ink-3);padding:14px 4px;font-size:14px}
 .notice{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;background:var(--surface);border:1px dashed var(--field-line);border-radius:var(--r);color:var(--ink-2);font-size:14px;margin-bottom:16px}
 .notice.bad{border-color:var(--alert);color:var(--alert)}
+#alerts:empty{display:none}#alerts{display:grid;gap:10px;margin-bottom:16px}#alerts .notice{border-style:solid}#alerts .notice.bad{background:var(--surface)}#alerts .notice.warn{border-color:var(--prod);color:var(--ink)}#alerts .notice>span{flex:1 1 220px;overflow-wrap:anywhere}#alerts .t-btns{display:flex;gap:8px;flex-wrap:wrap}
 .grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
 .stack{display:grid;gap:16px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
@@ -1044,7 +1045,28 @@ function load(){
   }
   return normalize(o);
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));storageOK=true}catch(e){storageOK=false}syncTouch()}
+/* ---------- 이 기기에 저장 ----------
+   편집 탭(editor)만 저장한다. 보기 전용 탭에서 기록을 바꾸면 저장하지 않고 저장된 최신 기록으로 되돌린다.
+   저장에 실패하면 storageOK=false로 두고 모든 화면 위에 경고를 띄운다(성공처럼 보이지 않게). */
+var saveFailAt=0,roBlockAt=0;
+function persistMain(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));storageOK=true}
+  catch(e){storageOK=false;saveFailAt=Date.now();toast('')}
+  refreshAlerts();return storageOK;
+}
+function save(){
+  if(!tabEditor){roRevert();return}
+  persistMain();syncTouch();
+}
+/* 보기 전용 탭: 바뀐 게 있으면 저장된 기록으로 되돌린다 */
+function roRevert(){
+  var raw=null;try{raw=localStorage.getItem(KEY)}catch(e){}
+  var o=raw?parseStr(raw):null;if(!o)return;
+  var stored=normalize(o),cur=normalize(S);delete stored.timer;delete cur.timer;
+  if(canon(stored)===canon(cur))return;
+  var timer=S.timer;S=normalize(o);S.timer=timer;roBlockAt=Date.now();
+  toast('');
+}
 function hasSample(){return S.tasks.concat(S.projects,S.pieces).some(function(x){return x.sample})}
 function find(list,id){for(var i=0;i<list.length;i++)if(list[i].id===id)return list[i];return null}
 var undoPatch=null;
@@ -1057,6 +1079,9 @@ function withPatchUndo(msg,doFn,undoFn){undoSnap=null;doFn();undoPatch=undoFn;sa
 /* ---------- 토스트 / 시트 ---------- */
 var toastT;
 function toast(msg,undo,ms){
+  var now=Date.now();
+  if(!tabEditor&&now-roBlockAt<1500){msg='이 탭은 보기 전용이라 저장하지 않았어요. 편집 중인 탭에서 바꾸거나 [이 탭에서 편집하기]를 누르세요.';undo=false;ms=6000}
+  else if(!storageOK&&now-saveFailAt<1500){msg='이 기기에 저장하지 못했어요. 화면 위 경고를 확인하고 JSON으로 내보내 두세요.';undo=false;ms=8000}
   var el=$('#toast');el.innerHTML='<span>'+esc(msg)+'</span>'+(undo?'<button data-act="undo">되돌리기</button>':'');
   el.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){el.hidden=true},ms||(undo?6000:2600));
 }
@@ -2206,8 +2231,7 @@ function vToday(){
       '<section class="panel"><div class="ph"><h2>다가오는 마감</h2><a class="btn sm ghost" href="#studio">작업실</a></div>'+
         (dls.length?'<div class="hbars">'+dls.map(function(p){var lt=p.due<td;return '<div class="hbar"><div class="hl"><span>'+esc(p.name)+'</span><span style="'+(lt?'color:var(--alert)':'')+'">'+dday(p.due)+' · '+p.progress+'%</span></div><div class="track"><i style="width:'+p.progress+'%"></i></div></div>'}).join('')+'</div>':'<p class="empty">마감이 잡힌 프로젝트가 없습니다.</p>')+'</section>'+
     '</div></div>';
-  return (storageOK?'':'<div class="notice bad">이 브라우저에서 저장이 막혀 있어, 창을 닫으면 기록이 사라집니다. 백업에서 JSON으로 내보내 두세요.</div>')+
-    (hasSample()?'<div class="notice"><span>지금 보이는 일정은 예시입니다. 지우고 내 일정으로 시작하세요.</span><button class="btn sm" data-act="clear-sample">예시 지우기</button></div>':'')+
+  return (hasSample()?'<div class="notice"><span>지금 보이는 일정은 예시입니다. 지우고 내 일정으로 시작하세요.</span><button class="btn sm" data-act="clear-sample">예시 지우기</button></div>':'')+
     topCompact(td)+focusBar(td)+tabs+'<div role="tabpanel" id="tt-panel" tabindex="0" aria-labelledby="tt-'+tab+'">'+body+'</div>';
 }
 function vCalendar(){
@@ -2404,7 +2428,7 @@ function render(){
   var f={today:vToday,calendar:vCalendar,studio:vStudio,piano:vPiano,stats:vStats,compass:vCompass,notes:vNotes,memo:vMemo}[ui.view];
   if(drag){ui.renderLater=true;return} /* 끄는 중에는 화면을 다시 그리지 않는다 (끝나면 그린다) */
   var keep=keepInputs();
-  $('#view').innerHTML=f();
+  $('#view').innerHTML='<div id="alerts" role="alert">'+alertsHtml()+'</div>'+f();
   restoreInputs(keep);
   drawCharts();tickUI();
 }
@@ -2445,19 +2469,72 @@ function route(){
 /* ---------- 백업 ---------- */
 function exportText(){var o=JSON.parse(JSON.stringify(S));o.exportedAt=new Date().toISOString();o.app='studio-log';return JSON.stringify(o,null,2)}
 /* ---------- 자동 보관본 (기기 안에 최근 상태를 여러 개 남겨 둔다) ---------- */
-var SNAPKEY='studio-log-snaps',SNAP_MAX=12;
-function snapList(){try{var a=JSON.parse(localStorage.getItem(SNAPKEY)||'[]');return Array.isArray(a)?a.filter(function(x){return x&&typeof x.str==='string'}):[]}catch(e){return []}}
+/* 자동 보관본은 IndexedDB('studio-log' → 'snaps')에 최근 10개만 순환 보관한다.
+   localStorage는 본 기록 전용으로 비워 둔다(예전 보관본은 한 번 옮긴 뒤 지운다). IndexedDB를 못 쓰는 브라우저는 localStorage에 3개까지만. */
+var SNAPKEY='studio-log-snaps',SNAP_MAX=10,SNAP_LS_MAX=3,snapDB=null,snapCache=[],snapQ=[],snapState='init';
+function snapList(){return snapCache}
 function snapCounts(o){o=o||{};var n=function(k){return Array.isArray(o[k])?o[k].length:0};return {memos:n('memos'),notes:n('notes'),projects:n('projects'),pieces:n('pieces'),tasks:n('tasks'),maybe:n('maybe'),routines:n('routines')}}
 function snapTotal(c){return c.memos+c.notes+c.projects+c.pieces+c.tasks+c.maybe+c.routines}
+function snapOk(x){return x&&typeof x.str==='string'&&typeof x.at==='string'}
+function lsSnaps(){try{var a=JSON.parse(localStorage.getItem(SNAPKEY)||'[]');return Array.isArray(a)?a.filter(snapOk):[]}catch(e){return []}}
+function idbReq(r){return new Promise(function(res,rej){r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
+function idbDone(tx){return new Promise(function(res,rej){tx.oncomplete=function(){res()};tx.onerror=tx.onabort=function(){rej(tx.error||new Error('tx'))}})}
+function snapOpen(){
+  return new Promise(function(res,rej){
+    if(!window.indexedDB)return rej(new Error('no-idb'));
+    var r;try{r=indexedDB.open('studio-log',1)}catch(e){return rej(e)}
+    r.onupgradeneeded=function(){var db=r.result;if(!db.objectStoreNames.contains('snaps'))db.createObjectStore('snaps',{keyPath:'k',autoIncrement:true})};
+    r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)};r.onblocked=function(){rej(new Error('blocked'))};
+  });
+}
+function snapReload(){var tx=snapDB.transaction('snaps','readonly');return idbReq(tx.objectStore('snaps').getAll()).then(function(a){snapCache=(a||[]).filter(snapOk).sort(function(x,y){return x.k-y.k});return snapCache})}
+/* 오래된 것부터 지워 SNAP_MAX개만 남긴다 */
+function snapTrim(){
+  if(snapCache.length<=SNAP_MAX)return Promise.resolve();
+  var drop=snapCache.slice(0,snapCache.length-SNAP_MAX),tx=snapDB.transaction('snaps','readwrite'),st=tx.objectStore('snaps');
+  drop.forEach(function(x){st.delete(x.k)});
+  return idbDone(tx).then(snapReload);
+}
+/* 예전 localStorage 보관본을 IndexedDB로 옮긴다. 다 옮겨졌는지 확인한 뒤에만 localStorage에서 지운다. */
+function snapMigrate(){
+  var old=lsSnaps();if(!old.length){try{localStorage.removeItem(SNAPKEY)}catch(e){}return Promise.resolve(0)}
+  var have=Object.create(null);snapCache.forEach(function(x){have[x.at+'|'+x.str.length]=1});
+  var add=old.filter(function(x){return !have[x.at+'|'+x.str.length]});
+  var tx=snapDB.transaction('snaps','readwrite'),st=tx.objectStore('snaps');
+  add.forEach(function(x){st.add({at:x.at,day:x.day||'',reason:x.reason||'',counts:x.counts||snapCounts(parseStr(x.str)),str:x.str})});
+  return idbDone(tx).then(snapReload).then(function(){
+    var got=Object.create(null);snapCache.forEach(function(x){got[x.at+'|'+x.str.length]=1});
+    if(!old.every(function(x){return got[x.at+'|'+x.str.length]}))throw new Error('verify');
+    try{localStorage.removeItem(SNAPKEY)}catch(e){}
+    return snapTrim().then(function(){return add.length});
+  });
+}
+/* 편집 탭이 된 뒤 한 번 부른다. 그 전에 요청된 보관은 순서대로 처리한다. */
+function snapInit(){
+  if(snapState!=='init')return;snapState='opening';
+  snapOpen().then(function(db){snapDB=db;return snapReload()}).then(snapMigrate).then(function(){snapState='idb'},function(){snapState='ls';snapCache=lsSnaps()}).then(function(){
+    var q=snapQ;snapQ=[];q.forEach(function(a){takeSnap(a[0],a[1])});
+  });
+}
 function takeSnap(reason,str){
+  if(!tabEditor)return;
   try{
-    str=str||JSON.stringify(S);var list=snapList();
+    str=str||JSON.stringify(S);
+    if(snapState==='init'||snapState==='opening'){snapQ.push([reason,str]);return}
+    var list=snapCache;
     if(list.length&&list[list.length-1].str===str)return;
     if(reason==='daily'&&list.some(function(x){return x.reason==='daily'&&x.day===ymd(new Date())}))return;
     if(reason==='before-merge'&&list.length&&list[list.length-1].reason==='before-merge'&&Date.now()-new Date(list[list.length-1].at).getTime()<10*60000)return; /* 합치기 전 보관은 10분에 한 번 */
-    var o=parseStr(str);list.push({at:new Date().toISOString(),day:ymd(new Date()),reason:reason,counts:snapCounts(o),str:str});
-    while(list.length>SNAP_MAX){var di=list.findIndex(function(x){return x.reason!=='before-shrink'});list.splice(di<0?0:di,1)} /* 항목이 줄기 전 보관본은 가장 늦게 지운다 */
-    for(var tries=0;tries<SNAP_MAX;tries++){try{localStorage.setItem(SNAPKEY,JSON.stringify(list));break}catch(e){if(list.length<=1)break;list.shift()}}
+    var o=parseStr(str),x={at:new Date().toISOString(),day:ymd(new Date()),reason:reason,counts:snapCounts(o),str:str};
+    if(snapState==='idb'){
+      var tx=snapDB.transaction('snaps','readwrite');tx.objectStore('snaps').add(x);
+      idbDone(tx).then(snapReload).then(snapTrim).catch(function(){});
+      snapCache=snapCache.concat([x]);
+      return;
+    }
+    /* IndexedDB를 못 쓸 때만: localStorage에 3개까지, 본 기록 저장 공간을 빼앗지 않게 실패하면 포기한다 */
+    list=list.concat([x]).slice(-SNAP_LS_MAX);
+    try{localStorage.setItem(SNAPKEY,JSON.stringify(list));snapCache=list}catch(e){try{localStorage.removeItem(SNAPKEY)}catch(e2){}snapCache=[]}
   }catch(e){}
 }
 /* 다른 기기 내용을 합친 결과 항목 수가 줄면, 합치기 전 상태를 보관해 둔다 */
@@ -2467,7 +2544,7 @@ function snapLabel(x){var d=new Date(x.at),c=x.counts||{};return (d.getMonth()+1
 function snapSheet(){
   var list=snapList().slice().reverse();
   sheet('자동 보관본',
-    '<p class="help">이 기기에 최근 상태를 '+SNAP_MAX+'개까지 남겨 둡니다. 앱을 처음 여는 때(하루 한 번)와, 다른 기기 내용을 합치면서 항목이 줄어들 때 저장돼요.</p>'+
+    '<p class="help">이 기기(IndexedDB)에 최근 상태를 '+(snapState==='ls'?SNAP_LS_MAX:SNAP_MAX)+'개까지 돌아가며 남겨 둡니다. 앱을 처음 여는 때(하루 한 번)와, 다른 기기 내용을 합치면서 항목이 줄어들 때 저장돼요.</p>'+
     (list.length?'<div class="picks">'+list.map(function(x,i){return '<div class="snap"><span>'+esc(snapLabel(x))+'</span><div class="t-btns">'+((x.counts||{}).memos?'<button type="button" class="btn sm" data-act="snap-memos" data-i="'+(list.length-1-i)+'">메모만 되살리기</button>':'')+'<button type="button" class="btn sm ghost" data-act="snap-all" data-i="'+(list.length-1-i)+'">전체 되돌리기</button></div></div>'}).join('')+'</div>':'<p class="empty">아직 보관본이 없어요.</p>'));
 }
 function backupSheet(){
@@ -2480,7 +2557,7 @@ function backupSheet(){
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot"><button type="button" class="btn danger" data-act="wipe">모든 기록 지우기</button><span class="sp"></span><button class="btn">불러와서 바꾸기</button></div>'+
     '<p class="help">불러오면 지금 기록이 불러온 내용으로 바뀝니다. 바로 되돌릴 수 있습니다.</p>'+
-    '<hr><div class="t-btns"><button type="button" class="btn" data-act="snaps">자동 보관본 보기 ('+snapList().length+')</button></div>',
+    '<hr><div class="t-btns"><button type="button" class="btn" data-act="snaps">자동 보관본 보기 ('+snapList().length+')</button></div>'+ /* 예전에는 이 줄이 sheet()의 세 번째 인자로 들어가 [불러와서 바꾸기]가 동작하지 않았다 */
     '<p class="help">버전 '+APP_VER+' · 화면이 예전 그대로면 <button type="button" class="lnk" data-act="reload-app">새로고침</button>하세요.</p>',
     function(fd){
       var file=$('#f-file').files[0],txt=(fd.get('json')||'').trim();
@@ -2502,14 +2579,14 @@ function importText(txt){
 }
 function exportFile(){
   var data=exportText(),name='studio-log-'+today()+'.json';
-  if(dl){dl.save({filename:name,data:data}).then(function(){toast('JSON 파일을 내보냈습니다.')},function(e){toast(e&&e.code==='declined'?'내보내기를 취소했습니다.':'여기서는 파일 저장이 안 됩니다. JSON 복사를 사용하세요.')});return}
-  try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  if(dl){dl.save({filename:name,data:data}).then(function(){markBackup();toast('JSON 파일을 내보냈습니다.')},function(e){toast(e&&e.code==='declined'?'내보내기를 취소했습니다.':'여기서는 파일 저장이 안 됩니다. JSON 복사를 사용하세요.')});return}
+  try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();markBackup();setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
     toast(window.claude?'다운로드가 시작되지 않으면 JSON 복사를 사용하세요.':'JSON 파일을 내보냈습니다.')}catch(e){toast('파일 저장이 안 됩니다. JSON 복사를 사용하세요.')}
 }
 function exportCopy(){
   var data=exportText(),ta=$('#f-json');
   var fb=function(){if(ta){ta.value=data;ta.focus();ta.select()}toast('아래 칸에 JSON을 넣었습니다. 직접 복사하세요.')};
-  try{navigator.clipboard.writeText(data).then(function(){toast('JSON을 복사했습니다.')},fb)}catch(e){fb()}
+  try{navigator.clipboard.writeText(data).then(function(){markBackup();toast('JSON을 복사했습니다.')},fb)}catch(e){fb()}
 }
 
 /* ---------- 이벤트 ---------- */
@@ -2761,10 +2838,13 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2026122301, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2027010201, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
+/* Firestore 문서 한 개는 1MiB(1,048,576바이트)까지. 필드 이름·시각 등 여유를 빼고 UTF-8 바이트로 잰다 */
+var CLOUD_WARN=800*1024,CLOUD_MAX=1048576-4096;
+function byteLen(str){try{return new TextEncoder().encode(str).length}catch(e){return unescape(encodeURIComponent(str)).length}}
 var FB_VER='10.12.2',SKEY='studio-log-sync',BKEY='studio-log-sync-base'; /* BKEY: 마지막으로 클라우드와 맞춘 상태(합칠 때의 기준) */
-var sync={state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
+var sync={size:0,sizeAt:0,est:0,estAt:0,state:'loading',user:null,unsub:null,pushT:null,retryT:null,lastStr:'',err:'',first:false,choice:null,queued:null,adoptQ:null,held:null,pushing:false,again:false,bad:false,at:0};
 var meta=(function(){try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})();
 function saveMeta(){try{localStorage.setItem(SKEY,JSON.stringify(meta))}catch(e){}}
 /* 클라우드에 올리는 문자열. 정규화한 뒤 키 순서를 고정해서 같은 내용이면 항상 같은 문자열이 된다. (타이머는 기기마다 따로) */
@@ -2792,7 +2872,9 @@ function meaningful(){
 function loadScript(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 function syncErr(e){
   var c=e&&e.code||'';
-  return c==='permission-denied'?'Firestore 보안 규칙이 막고 있습니다. Firebase 콘솔의 규칙을 확인하세요.':
+  return c==='too-big'?'클라우드 한도(약 '+kib(CLOUD_MAX)+')를 넘어 올리지 않았어요(지금 '+kib(e.size||sync.size)+'). 이 기기 기록과 클라우드에 있던 기록은 그대로예요. 안 쓰는 메모·지난 기록을 정리한 뒤 다시 눌러 주세요.':
+    c==='invalid-argument'?'클라우드가 이 기록을 받지 않았어요(문서 크기 한도일 수 있어요). 이 기기 기록과 클라우드에 있던 기록은 그대로예요.':
+    c==='permission-denied'?'Firestore 보안 규칙이 막고 있습니다. Firebase 콘솔의 규칙을 확인하세요.':
     c==='auth/unauthorized-domain'?'이 주소가 Firebase 승인된 도메인에 없습니다. Authentication 설정에서 추가하세요.':
     c==='auth/popup-blocked'?'로그인 창이 차단됐습니다. 브라우저에서 팝업을 허용하고 다시 누르세요.':
     c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request'?'로그인을 취소했습니다.':
@@ -2806,10 +2888,11 @@ function syncErr(e){
 }
 function syncUI(){
   var b=$('#btn-sync');if(!b)return;
-  var txt={loading:'동기화',unavailable:'동기화',out:'동기화 켜기',on:'동기화됨',saving:'저장 중…',error:'동기화 오류',pending:'올릴 내용 있음',pulling:'동기화 중…'}[sync.state]||'동기화';
+  var txt={loading:'동기화',unavailable:'동기화',out:'동기화 켜기',on:'동기화됨',saving:'저장 중…',error:'동기화 오류',pending:'올릴 내용 있음',pulling:'동기화 중…',readonly:'보기 전용'}[sync.state]||'동기화';
   if(sync.choice)txt='기록 선택 필요';
   b.textContent=txt;b.className='btn sm '+(sync.state==='error'||sync.choice?'danger':sync.state==='pending'?'warn':'ghost');
   if($('#sync-sheet-mark'))syncSheet();
+  refreshAlerts();
 }
 function syncInit(){
   if(location.protocol!=='https:'&&location.hostname!=='localhost'){sync.state='unavailable';syncUI();return}
@@ -3026,6 +3109,7 @@ function syncPull(quiet){
   },function(e){sync.pulling=false;sync.state='error';sync.err=syncErr(e);syncUI()});
 }
 function handleDoc(d){
+  if(d&&typeof d.data==='string'){sync.size=byteLen(d.data);sync.sizeAt=Date.now()} /* 받은 클라우드 문서 크기 */
   {
     if(sync.state==='error'&&!sync.bad){sync.state='on';sync.err=''}
     if(sync.choice){if(d)sync.choice=d;return}
@@ -3040,7 +3124,7 @@ function handleDoc(d){
       }
       if(+r.appVer>APP_VER){newerApp();return}
       if(meaningful()&&stateStr(r)!==cloudStr()){sync.choice=d;syncUI();askWhich();return}
-      adopt(r,+d.updatedAt||0,false);return;
+      adopt(r,+d.updatedAt||0,false,typeof d.data==='string'?byteLen(d.data):0);return;
     }
     onRemote(d);
   }
@@ -3057,7 +3141,7 @@ function onRemote(d){
   if(!r){sync.state='error';sync.bad=true;sync.err=BAD_MSG;syncUI();return}  /* 읽을 수 없는 내용은 받지 않는다 */
   if(+r.appVer>APP_VER){newerApp();return}
   if(sheetBusy()){sync.queued=d;return}
-  if(!dirty){adopt(r,ts,true);return}
+  if(!dirty){adopt(r,ts,true,typeof d.data==='string'?byteLen(d.data):0);return}
   pushNow();  /* 이 기기에도 못 올린 변경이 있으면, 올리는 순간(트랜잭션 안에서) 클라우드 내용과 합친다 */
 }
 /* 이 기기에 바뀐 게 없을 때 클라우드 내용을 그대로 받는다 */
@@ -3081,7 +3165,7 @@ function updBanner(){
 }
 function newerApp(){
   sync.blocked=true;clearTimeout(sync.pushT);sync.pushT=null; /* 이 기기는 더 이상 클라우드에 쓰지 않는다 */
-  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  persistMain();
   var last=0;try{last=+sessionStorage.getItem('studio-log-reload')||0}catch(e){}
   if(Date.now()-last<120000){ /* 방금 새로고침했는데도 예전 버전이면 반복하지 않고 안내만 */
     sync.state='error';sync.err='다른 기기가 더 새 버전으로 저장했어요. 이 기기는 아직 예전 버전이라 저장을 멈췄어요. 브라우저를 완전히 닫았다 열거나, 몇 분 뒤 새로고침해 주세요.';syncUI();
@@ -3092,7 +3176,8 @@ function newerApp(){
   toast('앱이 새 버전으로 바뀌어서 새로 불러옵니다.',false,4000);
   setTimeout(function(){location.replace(location.pathname+'?v='+Date.now()+location.hash)},1500); /* 주소를 바꿔 캐시된 예전 파일을 건너뛴다 */
 }
-function adopt(r,ts,notify){
+function adopt(r,ts,notify,bytes){
+  if(bytes)sync.size=bytes,sync.sizeAt=Date.now();
   /* 예전 버전 앱이 올린 기록은 그대로 받지 않는다: 이 기기 기록과 합쳐서(빠진 항목·칸은 안 건드린 것으로) 받은 뒤 다시 올린다 */
   var old=!(+r.appVer>=APP_VER),miss=old?['old']:[];
   if(old){var bs=parseStr(sync.lastStr);r=mergeStates(bs||parseStr(cloudStr()),parseStr(cloudStr()),r).state}
@@ -3102,7 +3187,7 @@ function adopt(r,ts,notify){
   if(changed){var timer=S.timer;metroStop();undoSnap=null;S=normalize(r);S.timer=timer;T()}
   meta.last=ts;meta.dirty=false;saveMeta();
   setBase(cloudStr());
-  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  persistMain();
   sync.at=ts;sync.state='on';sync.err='';sync.bad=false;sync.fails=0;
   if(tidyState())save();
   if(changed)render();
@@ -3111,9 +3196,16 @@ function adopt(r,ts,notify){
   if(miss.length){meta.dirty=true;saveMeta();pushSoon(400)}
 }
 /* 기록이 바뀌었을 때(save) 부른다. 로그인 전이어도 이 계정과 맞춘 기기라면 바뀐 사실을 기억해 둔다. */
+/* 지금 기록을 올린다면 될 크기를 가끔(30초에 한 번) 재서, 800KiB를 넘기 전에 미리 알린다 */
+function sizeCheck(str){
+  if(!meta.uid||Date.now()-sync.estAt<30000)return;
+  sync.estAt=Date.now();var was=sync.est;sync.est=byteLen(str||cloudStr());
+  if((sync.est>=CLOUD_WARN)!==(was>=CLOUD_WARN))refreshAlerts();
+}
 function syncTouch(){
   if(!meta.uid||sync.first||sync.choice)return;
-  if(cloudStr()===sync.lastStr)return;
+  var cs=cloudStr();sizeCheck(cs);
+  if(cs===sync.lastStr)return;
   meta.dirty=true;meta.mod=Date.now();saveMeta();
   if(!sync.user)return;
   if(!autoSync()){sync.state='pending';syncUI();return} /* 수동: 올릴 내용만 표시하고 기다린다 */
@@ -3128,7 +3220,8 @@ function pushFail(e){
   if(c==='bad-remote'){sync.bad=true;sync.err=BAD_MSG}
   else{
     sync.err=syncErr(e);
-    if(c!=='permission-denied'&&c!=='unauthenticated'){
+    if(c==='too-big'||c==='invalid-argument'){if(e&&e.size)sync.size=e.size}
+    else if(c!=='permission-denied'&&c!=='unauthenticated'){
       var ms=c==='resource-exhausted'?30*60000:RETRY_MS[Math.min(sync.fails||0,RETRY_MS.length-1)];
       sync.fails=(sync.fails||0)+1;
       clearTimeout(sync.retryT);sync.retryT=setTimeout(function(){sync.retryT=null;pushNow()},ms);
@@ -3167,9 +3260,10 @@ function pushNow(opts){
           else{var res=mergeStates(base?parseStr(base):null,parseStr(local),r);merged=normalize(res.state);delete merged.timer;conflicts=res.conflicts;send=stateStr(merged)}
         }
       }
-      var ts=skip?rts:Math.max(Date.now(),rts+1);
+      var ts=skip?rts:Math.max(Date.now(),rts+1),bytes=byteLen(send);
+      if(!skip&&bytes>CLOUD_MAX)throw {code:'too-big',size:bytes}; /* 한도를 넘으면 쓰지 않는다: 클라우드의 기존 문서를 그대로 둔다 */
       if(!skip)tx.set(ref,{data:send,updatedAt:ts});
-      out={ts:ts,sent:send,localAtStart:local,merged:merged,conflicts:conflicts};
+      out={ts:ts,sent:send,bytes:bytes,localAtStart:local,merged:merged,conflicts:conflicts};
     });
   }).then(function(){sync.pushing=false;finishPush(out)},pushFail);
 }
@@ -3183,9 +3277,9 @@ function finishPush(o){
     snapIfShrinks(JSON.stringify(S),res.state);var timer=S.timer;metroStop();undoSnap=null;S=normalize(res.state);S.timer=timer;T();
     replaced=true;conflicts=conflicts.concat(res.conflicts);
   }
-  meta.last=o.ts;setBase(o.sent);
+  meta.last=o.ts;setBase(o.sent);sync.size=o.bytes;sync.sizeAt=Date.now();
   meta.dirty=cloudStr()!==o.sent;if(meta.dirty)meta.mod=Date.now();saveMeta();
-  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  persistMain();
   sync.at=o.ts;sync.err='';sync.bad=false;sync.state=meta.dirty?(autoSync()?'saving':'pending'):'on';
   var held=sync.held,again=sync.again;sync.held=null;sync.again=false;
   if(tidyState())save();
@@ -3211,13 +3305,21 @@ function askWhich(){
     '<div class="stack"><button type="button" class="btn" '+st+' data-act="sync-use-cloud">클라우드 기록 쓰기<br>'+countText(o)+'</button>'+
     '<button type="button" class="btn" '+st+' data-act="sync-use-local">이 기기 기록 쓰기<br>'+countText(S)+'</button></div>');
 }
+/* 클라우드 문서 크기(UTF-8). 마지막으로 올리거나 받은 크기와, 지금 올린다면 될 크기를 함께 보여 준다 */
+function cloudSizeText(){
+  var now=byteLen(cloudStr()),pct=function(n){return Math.round(n/1048576*100)+'%'};
+  var t=(sync.size?kib(sync.size)+' ('+pct(sync.size)+')':'아직 모름')+' · 지금 올리면 '+kib(now)+' ('+pct(now)+') / 한도 1,024 KiB';
+  var was=sync.est;sync.est=now;sync.estAt=Date.now();if((now>=CLOUD_WARN)!==(was>=CLOUD_WARN))setTimeout(refreshAlerts,0);
+  return esc(t)+(now>=CLOUD_WARN?' <b style="color:var(--alert)">800 KiB 넘음</b>':'');
+}
 function syncSheet(){
   var body='<span id="sync-sheet-mark" hidden></span>';
   if(sync.choice){askWhich();return}
-  if(sync.state==='loading')body+='<p class="help">동기화 서버에 연결하고 있습니다.</p>';
+  if(!tabEditor&&tabStarted)body+='<p class="help">이 탭은 보기 전용이에요. 동기화는 편집 중인 탭에서 합니다.</p><div class="sheet-foot"><span class="sp"></span><button type="button" class="btn primary" data-act="take-edit">이 탭에서 편집하기</button></div>';
+  else if(sync.state==='loading')body+='<p class="help">동기화 서버에 연결하고 있습니다.</p>';
   else if(sync.state==='unavailable')body+='<p class="help">지금 연 주소에서는 동기화를 쓸 수 없습니다. 아래 주소로 열면 Google 로그인으로 맥북, 윈도우, 휴대폰의 기록을 맞출 수 있습니다.</p><p><a href="https://7hyun29.github.io/Schedule-website/" style="color:var(--prod-ink);overflow-wrap:anywhere">https://7hyun29.github.io/Schedule-website/</a></p><p class="help">내려받은 파일을 직접 열었거나 인터넷이 끊겨 있으면 이 안내가 나옵니다. 기록은 이 브라우저에 그대로 저장됩니다.</p>';
   else if(!sync.user)body+='<p class="help">Google 계정으로 로그인하면 기록이 클라우드에 저장되고, 같은 계정으로 로그인한 다른 기기에 자동으로 반영됩니다.</p>'+(sync.err?'<p class="err" role="alert">'+esc(sync.err)+'</p>':'')+'<div class="sheet-foot"><span class="sp"></span><button type="button" class="btn primary" data-act="sync-login">Google 계정으로 로그인</button></div>';
-  else body+='<dl class="kv"><dt>계정</dt><dd style="overflow-wrap:anywhere">'+esc(sync.user.email||sync.user.displayName||'')+'</dd><dt>상태</dt><dd>'+(sync.state==='saving'?'저장 중…':sync.state==='pulling'?'받아오는 중…':sync.state==='error'?'오류':sync.state==='pending'?'올릴 내용 있음':'최신 상태')+(meta.last?' · 마지막 동기화 '+new Date(meta.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'')+'</dd></dl>'+
+  else body+='<dl class="kv"><dt>계정</dt><dd style="overflow-wrap:anywhere">'+esc(sync.user.email||sync.user.displayName||'')+'</dd><dt>상태</dt><dd>'+(sync.state==='saving'?'저장 중…':sync.state==='pulling'?'받아오는 중…':sync.state==='error'?'오류':sync.state==='pending'?'올릴 내용 있음':'최신 상태')+(meta.last?' · 마지막 동기화 '+new Date(meta.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'')+'</dd><dt>클라우드 크기</dt><dd>'+cloudSizeText()+'</dd></dl>'+
     (sync.err?'<p class="err" role="alert">'+esc(sync.err)+'</p>':'')+
     (sync.err&&sync.err.indexOf('무료 동기화')===0?'<p class="help">쓰는 양을 줄이려면 여러 기기를 동시에 켜 두지 마세요. 지금 기록은 [백업]에서 파일로 내려받아 둘 수 있어요.</p>':'')+
     (sync.bad?'<div class="stack"><button type="button" class="btn danger" data-act="sync-use-local">이 기기 기록으로 덮어쓰기</button></div>':'')+
@@ -3258,22 +3360,121 @@ ACT['sync-mode']=function(b){
 };
 ACT['sync-now']=function(){if(!sync.user)return;if(meta.dirty||cloudStr()!==sync.lastStr){pushNow({manual:true});return}
   syncPull(false)};
-ACT['sync-use-cloud']=function(){var d=sync.choice,r=d&&parseRemote(d);sync.choice=null;closeSheet();if(!r)return;undoPatch=null;adopt(r,+d.updatedAt||0,false);toast('클라우드 기록을 불러왔습니다.')};
+ACT['sync-use-cloud']=function(){var d=sync.choice,r=d&&parseRemote(d);sync.choice=null;closeSheet();if(!r)return;undoPatch=null;adopt(r,+d.updatedAt||0,false,typeof d.data==='string'?byteLen(d.data):0);toast('클라우드 기록을 불러왔습니다.')};
 ACT['sync-use-local']=function(){sync.choice=null;sync.bad=false;closeSheet();pushNow({force:true});toast('이 기기 기록을 클라우드에 올렸습니다.')};
 window.addEventListener('online',function(){if(sync.user&&meta.dirty&&autoSync())pushSoon(500)});
+
+/* ---------- 한 번에 한 탭만 편집 ----------
+   같은 브라우저에서 여러 탭을 열면 먼저 연 탭 하나만 '편집 탭'이 되고, 나머지는 보기 전용으로 최신 기록을 따라 보여 준다.
+   편집 탭이 닫히면 기다리던 탭이 바로 편집 탭이 된다(navigator.locks). locks가 없는 브라우저는 localStorage 임대(2초마다 갱신)로 대신한다. */
+var tabEditor=false,tabStarted=false,TAB_ID=uid(),LOCK='studio-log-editor',LEASE='studio-log-editor-lease',leaseT=null,tabBC=null;
+try{tabBC=new BroadcastChannel('studio-log')}catch(e){tabBC=null}
+function tabLockInit(){
+  if(navigator.locks&&navigator.locks.request){
+    navigator.locks.request(LOCK,{ifAvailable:true},function(lock){
+      if(lock){becomeEditor();return new Promise(function(){})} /* 탭이 닫힐 때까지 쥐고 있는다 */
+      becomeReadonly();
+      return navigator.locks.request(LOCK,function(){becomeEditor();return new Promise(function(){})});
+    }).catch(function(){leaseLoop()});
+    return;
+  }
+  leaseLoop();
+}
+function leaseRead(){try{return JSON.parse(localStorage.getItem(LEASE)||'null')}catch(e){return null}}
+function leaseLoop(){
+  var tick=function(){
+    var l=leaseRead(),now=Date.now();
+    if(!l||l.id===TAB_ID||now-l.t>6000){
+      try{localStorage.setItem(LEASE,JSON.stringify({id:TAB_ID,t:now}))}catch(e){}
+      var again=leaseRead();
+      if(again&&again.id===TAB_ID){if(!tabEditor)becomeEditor();return}
+    }
+    if(!tabEditor&&!tabStarted)becomeReadonly();
+  };
+  tick();leaseT=setInterval(tick,2000);
+  window.addEventListener('pagehide',function(){var l=leaseRead();if(l&&l.id===TAB_ID)try{localStorage.removeItem(LEASE)}catch(e){}});
+}
+function becomeReadonly(){
+  tabStarted=true;tabEditor=false;
+  sync.state='readonly';syncUI();refreshAlerts();
+}
+function becomeEditor(){
+  if(tabEditor)return;
+  var first=!tabStarted;tabEditor=true;tabStarted=true;
+  if(!first){var timer=S.timer;S=load();if(!S.timer)S.timer=timer;T()} /* 보기 전용이던 탭: 저장된 최신 기록에서 다시 시작 */
+  editorStart();
+  render();
+  if(!first)toast('이제 이 탭에서 편집할 수 있어요.');
+}
+/* 편집 탭이 된 뒤에만 하는 일: 보관본, 날짜 맞추기, 정리 저장, 동기화 */
+function editorStart(){
+  snapInit();takeSnap('daily');
+  if(!isDate(S.curDay)){S.curDay=clockDay();save()}
+  meta=readMeta();
+  if(meta.uid){if(meta.dirty)sync.lastStr=readBase();else setBase(cloudStr())}
+  if(tidyState())save();
+  sync.state='loading';syncUI();syncInit();
+  sizeCheck();
+  refreshAlerts();
+}
+function readMeta(){try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}}
+/* 편집 탭이 저장하면 보기 전용 탭이 곧바로 따라간다 */
+window.addEventListener('storage',function(e){
+  if(e.key!==KEY||tabEditor||!e.newValue)return;
+  var o=parseStr(e.newValue);if(!o)return;
+  var timer=S.timer;S=normalize(o);if(!S.timer)S.timer=timer;T();
+  if(!drag)render();
+});
+/* 보기 전용 탭에서 [이 탭에서 편집하기]: 편집 탭에 넘겨 달라고 알린다 → 편집 탭은 저장을 마치고 새로고침하며 차례를 넘긴다 */
+if(tabBC)tabBC.onmessage=function(e){
+  var m=e.data||{};
+  if(m.type==='handover'&&tabEditor){
+    persistMain();toast('다른 탭에서 편집을 시작해서 이 탭은 보기 전용으로 바뀝니다.',false,3000);
+    var l=leaseRead();if(l&&l.id===TAB_ID)try{localStorage.removeItem(LEASE)}catch(x){}
+    clearInterval(leaseT);setTimeout(function(){location.reload()},600);
+  }
+};
+ACT['take-edit']=function(){
+  if(tabEditor)return;
+  if(!tabBC){toast('편집 중인 다른 탭을 닫으면 이 탭에서 편집할 수 있어요.',false,5000);return}
+  tabBC.postMessage({type:'handover',from:TAB_ID});toast('편집 중인 탭에 넘겨 달라고 요청했어요. 잠시만요.',false,3000);
+};
+ACT['save-retry']=function(){save();toast(storageOK?'저장했어요.':'아직 저장하지 못했어요. JSON으로 내보내 두세요.',false,storageOK?2600:6000)};
+
+/* ---------- 화면 위 경고 (모든 화면) ---------- */
+var BK_AT='studio-log-backup-at',BK_SNOOZE='studio-log-backup-snooze',BK_DAYS=30;
+function lsNum(k){try{return +localStorage.getItem(k)||0}catch(e){return 0}}
+function markBackup(){try{localStorage.setItem(BK_AT,String(Date.now()));localStorage.removeItem(BK_SNOOZE)}catch(e){}refreshAlerts()}
+function backupDue(){
+  if(!tabEditor||!meaningful())return false;
+  var now=Date.now(),last=lsNum(BK_AT);
+  if(lsNum(BK_SNOOZE)>now)return false;
+  return !last||now-last>BK_DAYS*864e5;
+}
+function kib(n){return Math.round(n/1024).toLocaleString('ko-KR')+' KiB'}
+function alertsHtml(){
+  var h='';
+  if(tabStarted&&!tabEditor)h+='<div class="notice warn"><span><b>보기 전용</b> · 다른 탭에서 스튜디오 로그를 편집하고 있어요. 이 탭은 저장하지 않고, 그쪽에서 바꾼 내용을 바로 따라 보여 줍니다.</span><div class="t-btns"><button type="button" class="btn sm" data-act="take-edit">이 탭에서 편집하기</button></div></div>';
+  if(!storageOK)h+='<div class="notice bad"><span><b>저장 실패</b> · 이 기기에 기록을 저장하지 못했어요(저장 공간 부족이나 브라우저 설정). 지금 바꾼 내용은 창을 닫으면 사라질 수 있어요. 먼저 JSON으로 내보내 두세요.</span><div class="t-btns"><button type="button" class="btn sm primary" data-act="export-file">JSON 파일로 내보내기</button><button type="button" class="btn sm" data-act="save-retry">다시 저장</button></div></div>';
+  var cz=meta.uid?Math.max(sync.size,sync.est):0;
+  if(cz>=CLOUD_WARN)h+='<div class="notice '+(cz>=CLOUD_MAX?'bad':'warn')+'"><span><b>클라우드 용량</b> · 클라우드에 올리는 기록이 '+kib(cz)+'예요(한도 약 '+kib(CLOUD_MAX)+'). '+(cz>=CLOUD_MAX?'한도를 넘어 더 올리지 않았어요. 이 기기와 클라우드의 기존 기록은 그대로예요.':'한도에 가까워지고 있어요. 안 쓰는 메모·지난 기록을 정리하거나 JSON으로 백업해 두세요.')+'</span><div class="t-btns"><button type="button" class="btn sm" data-act="sync">자세히</button></div></div>';
+  if(ui.view==='today'&&backupDue()){var last=lsNum(BK_AT);h+='<div class="notice warn"><span><b>백업 알림</b> · '+(last?'마지막 JSON 백업이 '+Math.floor((Date.now()-last)/864e5)+'일 전이에요.':'아직 이 기기에서 JSON 백업을 받은 적이 없어요.')+' 한 달에 한 번 파일로 받아 두면 브라우저나 클라우드에 문제가 생겨도 되살릴 수 있어요.</span><div class="t-btns"><button type="button" class="btn sm primary" data-act="export-file">JSON 파일로 내보내기</button><button type="button" class="btn sm" data-act="backup-later">7일 뒤에</button></div></div>';}
+  return h;
+}
+function refreshAlerts(){var el=document.getElementById('alerts');if(el)el.innerHTML=alertsHtml()}
+ACT['backup-later']=function(){try{localStorage.setItem(BK_SNOOZE,String(Date.now()+7*864e5))}catch(e){}refreshAlerts();toast('7일 뒤에 다시 알려 드릴게요.')};
 
 /* ---------- 시작 ---------- */
 $('#brand-icon').src=$('#app-icon').href;$('#touch-icon').href=$('#app-icon').href;
 setTimeout(function(){checkUpdate(true)},4000);setInterval(function(){checkUpdate()},20*60000);
-S=load();takeSnap('daily');if(!isDate(S.curDay)){S.curDay=clockDay();save()}ui.calCursor=ui.calSel=ui.calToday=today();T();applyPt();seedTips();
-/* 합칠 때의 기준: 올리지 못한 변경이 있으면 저장해 둔 기준을, 없으면 지금 상태를 기준으로 삼는다 */
-if(meta.uid){if(meta.dirty)sync.lastStr=readBase();else setBase(cloudStr())}
-if(tidyState())save();
+S=load();ui.calCursor=ui.calSel=ui.calToday=today();T();applyPt();seedTips();
+/* 편집 탭인지 먼저 정한다. 편집 탭이 되면 editorStart()에서 보관본·날짜 맞추기·정리 저장·동기화를 시작한다 */
 route();
+tabLockInit();
 if(loadWarn)toast(loadWarn,false,9000);
 else if(audioNeed())setTimeout(function(){if(audioNeed())toast('타이머가 돌고 있어요. 알림음을 켜려면 화면을 한 번 눌러 주세요.',false,5000)},1200);
 setInterval(tickUI,500);
-syncUI();syncInit();
+syncUI();
 try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(function(d){dl=d||null},function(){})}catch(e){}
 })();
 </script>
