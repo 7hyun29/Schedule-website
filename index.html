@@ -1068,10 +1068,22 @@ function save(){
   persistMain();
   if(tabEditor)syncTouch();
 }
+/* 입력란을 비우기 전에 부른다. 지금 저장할 수 없으면 false이고, 입력은 건드리지 않는다.
+   이미 보기 전용 / 지금 막 권한을 잃음 / 다른 탭이 먼저 저장함(최신 기록을 받은 뒤 다시 누르면 저장됨) */
+function editReady(){
+  if(!tabEditor){toast(RO_MSG,false,6000);return false}
+  if(!tabCanWrite()){tabLost('lease');toast(RO_MSG,false,6000);return false}
+  var cur=null;try{cur=localStorage.getItem(KEY)}catch(e){}
+  if(cur!==null&&lastRaw!==null&&cur!==lastRaw){tabConflict(cur);
+    toast(tabEditor?'다른 탭에서 먼저 저장해서 최신 기록을 받아 왔어요. 입력한 내용은 그대로 두었으니 한 번 더 저장해 주세요.':RO_MSG,false,7000);return false}
+  return true;
+}
+var RO_MSG='이 탭은 보기 전용이라 저장하지 않았어요. 입력한 내용은 그대로 두었어요.';
 /* 이 탭에만 있는 내용(저장 못 한 변경)을 남긴다: 메모리 + 자동 보관본 */
 function stashUnsaved(why){
-  var str=JSON.stringify(S);
-  if(str===lastRaw&&storageOK)return;
+  var str=JSON.stringify(S),base=lastRaw&&parseStr(lastRaw);
+  /* 글자 순서가 아니라 내용으로 비교한다. 바꾼 게 없는데 미저장으로 치거나, 충돌 직후 권한까지 잃을 때 앞서 남긴 미저장 내용을 저장된 기록으로 덮지 않게 */
+  if(base&&canon(normalize(base))===canon(normalize(JSON.parse(str))))return;
   unsavedStr=str;unsavedAt=Date.now();
   takeSnap('unsaved',str,true);
   refreshAlerts();
@@ -1830,7 +1842,8 @@ function memoSheet(m){
 }
 function memoQuickSave(){
   var ta=$('#mm-new');if(!ta)return;var b=ta.value.replace(/\s+$/,'');if(!b.trim()){ta.focus();return}
-  var now=new Date().toISOString();S.memos.push({id:uid(),title:'',body:b,pin:false,created:now,updated:now});ta.value='';try{localStorage.removeItem(DRAFTKEY)}catch(e){}save();render();toast('메모를 저장했어요.');var n=$('#mm-new');if(n)n.focus();
+  if(!editReady())return; /* 버튼·단축키 모두 여기를 지난다 */
+  var now=new Date().toISOString();S.memos.push({id:uid(),title:'',body:b,pin:false,created:now,updated:now});ta.value='';draftSet('');save();render();toast('메모를 저장했어요.');var n=$('#mm-new');if(n)n.focus();
 }
 function vNotes(){
   var q=(ui.noteQ||'').trim().toLowerCase(),secs=noteSecs();
@@ -2481,12 +2494,31 @@ function restoreInputs(o){
   var byK=function(k,val){return els.filter(function(el){return inKey(el)===k&&(val===undefined||el.value===val)})[0]};
   o.list.forEach(function(x){
     if(x.t){var el=byK(x.k,x.v);if(el)el.checked=x.c}
-    else{var e2=byK(x.k);if(e2)e2.value=x.v}
+    else{var e2=byK(x.k),g=!e2&&/^ga-(\w+)-/.exec(x.k); /* 적는 사이 날짜가 넘어가면 할 일 칸의 id가 바뀐다 → 같은 분류의 빈 칸으로 옮긴다 */
+      if(g)e2=els.filter(function(el){return el.dataset.addgoal===g[1]&&!el.value})[0];
+      if(e2)e2.value=x.v}
   });
   if(o.focus){var f=byK(o.focus.k);if(f){try{f.focus({preventScroll:true});if(o.focus.s!=null)f.setSelectionRange(o.focus.s,o.focus.e)}catch(x){}}}
 }
 var DRAFTKEY='studio-log-draft';
-function memoDraft(){try{return localStorage.getItem(DRAFTKEY)||''}catch(e){return ''}}
+/* 빠른 메모 초안: 탭마다 자기 것을 따로 두고(sessionStorage), 기기 공용 초안(DRAFTKEY)은 편집 탭만 쓴다.
+   보기 전용 탭에서 적거나 지워도 편집 탭의 초안은 그대로다. */
+var draftOwn=null;
+function draftShared(){try{return localStorage.getItem(DRAFTKEY)||''}catch(e){return ''}}
+function memoDraft(){
+  if(draftOwn===null){try{draftOwn=sessionStorage.getItem(DRAFTKEY)||''}catch(e){draftOwn=''}}
+  return draftOwn;
+}
+function draftSet(v){
+  draftOwn=v||'';
+  try{if(v)sessionStorage.setItem(DRAFTKEY,v);else sessionStorage.removeItem(DRAFTKEY)}catch(e){}
+  if(tabEditor)try{if(v)localStorage.setItem(DRAFTKEY,v);else localStorage.removeItem(DRAFTKEY)}catch(e){}
+}
+/* 편집 탭이 될 때: 공용 초안과 이 탭 초안을 합친다(한쪽이 다른 쪽을 품고 있으면 긴 쪽). 어느 쪽도 버리지 않는다 */
+function draftAdopt(){
+  var a=draftShared(),b=memoDraft(),v=!a||b.indexOf(a)>=0?b:!b||a.indexOf(b)>=0?a:a+'\n\n'+b;
+  draftSet(v);var ta=$('#mm-new');if(ta)ta.value=v;
+}
 function route(){
   var h=(location.hash||'').replace('#','');
   var nv=h==='compass'||h==='notes'||VIEWS.some(function(v){return v[0]===h})?h:'today';
@@ -2786,7 +2818,7 @@ document.addEventListener('click',function(e){if(e.target.closest('a[href]'))ret
   if(f)f(b,e)});
 var RO_BLOCK=/^(t-|metro-|undo$|wipe$|clear-sample$|snap-all$|snap-memos$|end-day|close-day|sync-now$|sync-use-)/; /* 보기 전용 탭에서 바로 막는 동작 (나머지는 저장 단계에서 되돌림) */
 document.addEventListener('submit',function(e){e.preventDefault();if(e.target.id!=='sheet-form'||!sheetSubmit)return;
-  if(!tabEditor){toast('이 탭은 보기 전용이라 저장하지 않았어요. 입력한 내용은 그대로 두었어요.',false,6000);return} /* 창을 닫지 않아 입력한 내용이 남는다 */
+  if(!tabEditor){toast(RO_MSG,false,6000);return} /* 창을 닫지 않아 입력한 내용이 남는다 */
   sheetSubmit(new FormData(e.target))});
 document.addEventListener('input',function(e){
   var el=e.target;
@@ -2843,7 +2875,7 @@ ACT['piece-subs']=function(b){var p=find(S.pieces,b.dataset.id);if(p)projSubsShe
 ACT['memo-edit']=function(b){var m=find(S.memos,b.dataset.id);if(m)memoSheet(m)};
 ACT['memo-pin']=function(b){var m=find(S.memos,b.dataset.id);if(!m)return;m.pin=!m.pin;save();render()};
 ACT['memo-del']=function(b){closeSheet();withUndo('메모를 지웠어요.',function(){S.memos=S.memos.filter(function(m){return m.id!==b.dataset.id})})};
-document.addEventListener('submit',function(e){if(e.target&&e.target.id==='mm-quick'){e.preventDefault();if(!tabEditor){toast('이 탭은 보기 전용이라 저장하지 않았어요. 입력한 내용은 그대로 두었어요.',false,6000);return}memoQuickSave()}},true);
+document.addEventListener('submit',function(e){if(e.target&&e.target.id==='mm-quick'){e.preventDefault();memoQuickSave()}},true);
 /* 탭: ←→·Home·End로 옮기기 */
 document.addEventListener('keydown',function(e){
   var t=e.target;if(!t||t.getAttribute&&t.getAttribute('role')!=='tab')return;
@@ -2852,7 +2884,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='ArrowRight'||e.key==='ArrowDown')n=(i+1)%tabs.length;else if(e.key==='ArrowLeft'||e.key==='ArrowUp')n=(i-1+tabs.length)%tabs.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=tabs.length-1;
   if(n<0)return;e.preventDefault();tabs[n].click();
 });
-document.addEventListener('input',function(e){if(e.target&&e.target.id==='mm-new'){try{if(e.target.value)localStorage.setItem(DRAFTKEY,e.target.value);else localStorage.removeItem(DRAFTKEY)}catch(x){}}}); /* 빠른 메모 초안은 저장 전까지 이 기기에 따로 둔다 */
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='mm-new')draftSet(e.target.value)}); /* 빠른 메모 초안은 저장 전까지 이 기기에 따로 둔다 */
 document.addEventListener('keydown',function(e){ /* 할 일 적고 엔터 */
   var t=e.target;if(!t||!t.dataset||t.dataset.addgoal===undefined||e.key!=='Enter'||e.isComposing)return;
   e.preventDefault();var b=t.parentNode.querySelector('[data-act="goal-add"]');if(b)ACT['goal-add'](b);
@@ -2881,6 +2913,7 @@ ACT['gmove']=function(b){var d=dayRec(today());if(!d)return;var g=find(d.goals,b
 ACT['goal-add']=function(b){
   var cat=b.dataset.cat,date=b.dataset.date||today(),el=$('#ga-'+cat+'-'+date);
   var t=el?el.value.trim():'';if(!t){if(el)el.focus();return}
+  if(!editReady())return; /* 입력란은 저장할 수 있을 때만 비운다 */
   var d=dayRec(date,true);
   if(sameGoalIn(d.goals,{title:t,cat:cat})){if(el)el.select();return toast('같은 이름의 할 일이 이미 있어요.')}
   var gid=uid();d.goals.push({id:gid,title:t.slice(0,120),cat:cat,ref:{type:'custom',id:gid},done:false,subs:[]});
@@ -2922,7 +2955,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2027010202, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2027010203, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 /* Firestore 문서 한 개는 1MiB(1,048,576바이트)까지. 필드 이름·시각 등 여유를 빼고 UTF-8 바이트로 잰다 */
 var CLOUD_WARN=800*1024,CLOUD_MAX=1048576-4096;
@@ -3546,6 +3579,7 @@ function becomeEditor(){
   var first=!tabStarted;tabEditor=true;tabStarted=true;hoState='';
   if(hoWait){clearTimeout(hoWait.t);hoWait=null}
   if(!first){S=load();T()} /* 보기 전용이던 탭: 저장된 최신 기록에서 다시 시작 */
+  draftAdopt();
   editorStart();
   render();
   if(!first)toast('이제 이 탭에서 편집할 수 있어요.');
