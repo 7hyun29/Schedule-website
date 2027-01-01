@@ -313,6 +313,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .t-side{display:grid;gap:10px;justify-items:start;min-width:250px}
 .t-btns{display:flex;gap:8px;flex-wrap:wrap}
 #audio-on[hidden]{display:none}
+.sheet-cf{display:grid;gap:10px;padding:12px;border:1px solid var(--alert);border-radius:10px;font-size:14px}
+.sheet-cf p,.sheet-cf dl,.sheet-cf dd{margin:0}.sheet-cf dt{font-size:13px;color:var(--ink-2)}.sheet-cf dd{white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto;margin-bottom:6px}
 .t-set{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--ink-2);flex-wrap:wrap}
 .t-set input{width:58px}
 select,input[type=text],input[type=url],input[type=number],input[type=date],input[type=time],textarea{background:var(--field);border:1px solid var(--field-line);border-radius:8px;padding:8px 10px;min-height:38px;width:100%;max-width:100%}
@@ -1052,14 +1054,15 @@ function load(){
    2) 이 탭이 마지막으로 읽거나 쓴 뒤 다른 탭(예전 버전 탭 포함)이 저장하지 않았는가(lastRaw 비교).
    어긋나면 덮어쓰지 않고, 이 탭의 내용은 자동 보관본과 '저장 못 한 변경'으로 남긴다.
    저장에 실패하면 storageOK=false로 두고 모든 화면 위에 경고를 띄운다(성공처럼 보이지 않게). */
+var lossMsg='',lossAt=0; /* 저장하지 못하고 권한·내용이 바뀐 직후: 이어지는 '저장했어요' 안내 대신 보여 줄 문구 */
 var saveFailAt=0,roBlockAt=0,lastRaw=null,unsavedStr='',unsavedAt=0;
 function persistMain(){
   if(!tabEditor)return false;
-  if(!tabCanWrite()){tabLost('lease');return false}
+  if(!tabCanWrite()){tabLost('lease');lossMsg='편집 권한이 다른 탭으로 넘어가서 저장하지 못했어요. 바꾼 내용은 화면 위 경고와 자동 보관본에서 되살릴 수 있어요.';lossAt=Date.now();toast('');return false}
   var str=JSON.stringify(S),cur=null;
   try{cur=localStorage.getItem(KEY)}catch(e){}
   if(cur!==null&&lastRaw!==null&&cur!==lastRaw){tabConflict(cur);return false}
-  try{localStorage.setItem(KEY,str);lastRaw=str;storageOK=true}
+  try{localStorage.setItem(KEY,str);lastRaw=str;storageOK=true;lossMsg=''}
   catch(e){storageOK=false;saveFailAt=Date.now();toast('')}
   refreshAlerts();return storageOK;
 }
@@ -1070,11 +1073,15 @@ function save(){
 }
 /* 입력란을 비우기 전에 부른다. 지금 저장할 수 없으면 false이고, 입력은 건드리지 않는다.
    이미 보기 전용 / 지금 막 권한을 잃음 / 다른 탭이 먼저 저장함(최신 기록을 받은 뒤 다시 누르면 저장됨) */
-function editReady(){
+function editReady(go){ /* go: 입력 창용. 최신 기록을 받았고 아직 편집 탭이면 그 위에 이어서 저장한다 */
   if(!tabEditor){toast(RO_MSG,false,6000);return false}
   if(!tabCanWrite()){tabLost('lease');toast(RO_MSG,false,6000);return false}
   var cur=null;try{cur=localStorage.getItem(KEY)}catch(e){}
-  if(cur!==null&&lastRaw!==null&&cur!==lastRaw){tabConflict(cur);
+  if(cur!==null&&lastRaw!==null&&cur!==lastRaw){
+    var o=parseStr(cur);
+    if(o&&canon(normalize(clone(o)))===canon(normalize(clone(S)))){S=normalize(o);lastRaw=cur;T();return true} /* 내용은 같다(늦게 도착한 같은 기록): 충돌이 아니다 */
+    tabConflict(cur);lossMsg='';
+    if(go&&tabEditor&&lastRaw===cur)return true;
     toast(tabEditor?'다른 탭에서 먼저 저장해서 최신 기록을 받아 왔어요. 입력한 내용은 그대로 두었으니 한 번 더 저장해 주세요.':RO_MSG,false,7000);return false}
   return true;
 }
@@ -1095,7 +1102,8 @@ function tabConflict(cur){
   if(o){S=normalize(o);lastRaw=cur;T()}
   if(tabMode==='lease'&&!leaseMine())becomeReadonly();
   setTimeout(function(){if(!drag)render()},0);
-  toast('다른 탭에서 먼저 저장해서 이 탭의 마지막 변경은 저장하지 않았어요. 그 내용은 자동 보관본과 화면 위 경고에서 되살릴 수 있어요.',false,9000);
+  undoSnap=null;undoPatch=null; /* 받은 기록 위에 옛 상태를 되돌려 덮지 않게 */
+  lossMsg='다른 탭에서 먼저 저장해서 이 탭의 마지막 변경은 저장하지 않았어요. 그 내용은 자동 보관본과 화면 위 경고에서 되살릴 수 있어요.';lossAt=Date.now();toast('');
 }
 /* 보기 전용 탭: 바뀐 게 있으면(타이머 포함) 저장된 기록으로 되돌린다 */
 function roRevert(){
@@ -1103,7 +1111,7 @@ function roRevert(){
   var o=raw?parseStr(raw):null;if(!o)return;
   var stored=normalize(o),cur=normalize(S);
   if(canon(stored)===canon(cur))return;
-  S=normalize(o);T();roBlockAt=Date.now();
+  S=normalize(o);T();roBlockAt=Date.now();lossMsg='';
   toast('');
   setTimeout(function(){if(!drag)render()},0);
 }
@@ -1121,27 +1129,69 @@ var toastT;
 function toast(msg,undo,ms){
   var now=Date.now();
   if(!tabEditor&&now-roBlockAt<1500){msg='이 탭은 보기 전용이라 저장하지 않았어요. 편집 중인 탭에서 바꾸거나 [이 탭에서 편집하기]를 누르세요.';undo=false;ms=6000}
+  else if(lossMsg&&now-lossAt<1500){msg=lossMsg;undo=false;ms=9000}
   else if(!storageOK&&now-saveFailAt<1500){msg='이 기기에 저장하지 못했어요. 화면 위 경고를 확인하고 JSON으로 내보내 두세요.';undo=false;ms=8000}
   var el=$('#toast');el.innerHTML='<span>'+esc(msg)+'</span>'+(undo?'<button data-act="undo">되돌리기</button>':'');
   el.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){el.hidden=true},ms||(undo?6000:2600));
 }
-var sheetSubmit=null;
-function sheet(title,body,onSubmit){
+var sheetSubmit=null,sheetEdit=null;
+/* edit: 이미 있는 기록을 고치는 창. 창을 연 뒤 S가 통째로 바뀔 수 있으므로(편집권 이전, 다른 탭 저장, 동기화) 연 때의 객체를 붙들지 않는다.
+   - get():  지금 S에서 id로 대상을 찾는다. 없으면 null(삭제됨)
+   - view(o): 이 창이 고치는 항목 [[이름, 값], …]. 연 때와 다르면 다른 곳에서 고친 것
+   - open(o): 최신 내용으로 다시 열기 / add(o): 삭제된 대상을 되살려 넣기 / noForce: 덮어쓰기를 권하지 않는 창
+   저장 함수는 (입력, 지금 대상)을 받는다. */
+function sheet(title,body,onSubmit,edit){
   var el=$('#sheet');
   el.innerHTML='<div class="sheet-back" data-act="close-sheet"></div><form class="sheet" id="sheet-form" novalidate aria-label="'+esc(title)+'"><div class="sheet-h"><h2>'+esc(title)+'</h2><button type="button" class="iconbtn" data-act="close-sheet" aria-label="닫기">'+ic('x')+'</button></div>'+body+'</form>';
   if(el.hidden)sheetFrom=document.activeElement;
-  el.hidden=false;sheetSubmit=onSubmit||null;
+  el.hidden=false;sheetSubmit=onSubmit||null;sheetEdit=null;
+  if(edit){var live=edit.get();sheetEdit=edit;edit.base=live?editView(edit,live):[];edit.copy=live?clone(live):null}
   var first=el.querySelector('button,input,select,textarea');
   if(window.matchMedia&&matchMedia('(hover:none)').matches){var sf=el.querySelector('.sheet');if(sf){sf.tabIndex=-1;setTimeout(function(){sf.focus({preventScroll:true})},30)}return} /* 휴대폰: 키보드가 갑자기 올라오지 않게 창에만 초점 */
-  var f=el.querySelector('input:not([type=radio]):not([type=checkbox]):not([type=file]),textarea,select');if(f)setTimeout(function(){f.focus()},30);
+  var f=el.querySelector('input:not([type=radio]):not([type=checkbox]):not([type=file]),textarea,select');if(f)setTimeout(function(){var c=document.activeElement;if(!c||!el.contains(c)||!/^(INPUT|TEXTAREA|SELECT)$/.test(c.tagName))f.focus()},30); /* 그 사이 다른 칸에 적기 시작했으면 초점을 빼앗지 않는다 */
 }
 var sheetFrom=null;
 function closeSheet(){
   var was=!$('#sheet').hidden;
-  $('#sheet').hidden=true;$('#sheet').innerHTML='';sheetSubmit=null;
+  $('#sheet').hidden=true;$('#sheet').innerHTML='';sheetSubmit=null;sheetEdit=null;
   if(was&&sheetFrom&&document.contains(sheetFrom)&&sheetFrom!==document.body){try{sheetFrom.focus({preventScroll:true})}catch(x){}}sheetFrom=null; /* 연 자리로 초점을 돌려준다 */
   var a=sync.adoptQ,q=sync.queued;sync.adoptQ=null;sync.queued=null; /* 입력창이 열려 있어 미뤄 둔 동기화 결과를 이제 반영한다 */
   if(a||q)setTimeout(function(){if(a)finishPush(a);if(q)onRemote(q)},0);
+}
+function editView(E,o){return E.view(o).map(function(x){return [x[0],String(x[1]==null?'':x[1]).trim()]})}
+/* 모든 입력 창의 저장이 지나는 길. 저장할 수 없거나 충돌이면 창과 입력을 그대로 둔다 */
+function sheetSave(force){
+  var form=$('#sheet-form'),E=sheetEdit,live,old=$('#sheet-cf');
+  if(!form||!sheetSubmit)return;
+  if(old)old.remove();ferr('');
+  if(!editReady(true))return;
+  if(!E){sheetSubmit(new FormData(form));return}
+  live=E.get();
+  if(!live){
+    if(!force||!E.add||!E.copy)return sheetConflict(E,null);
+    /* 지워진 대상을 되살려 저장. 입력이 잘못돼 저장까지 못 가면 되살린 것도 물린다 */
+    var before=JSON.stringify(S);E.add(clone(E.copy));live=E.get();
+    if(live)sheetSubmit(new FormData(form),live);
+    if(sheetSubmit&&$('#sheet-form')===form){S=normalize(JSON.parse(before));T()}
+    return;
+  }
+  if(!force&&JSON.stringify(editView(E,live))!==JSON.stringify(E.base))return sheetConflict(E,live);
+  sheetSubmit(new FormData(form),live);
+}
+function sheetConflict(E,live){
+  var foot=document.querySelector('#sheet-form .sheet-foot'),h;
+  if(!live)h='<p><b>이 항목은 다른 탭에서 삭제됐어요.</b> 아직 저장하지 않았고, 입력한 내용은 그대로 있어요.</p>'+
+    (E.add&&E.copy?'<div class="t-btns"><button type="button" class="btn sm primary" data-act="sheet-force">되살려서 내 입력으로 저장</button></div>':'');
+  else{
+    var diff=editView(E,live).filter(function(x,i){return !E.base[i]||E.base[i][0]!==x[0]||E.base[i][1]!==x[1]});
+    h='<p><b>이 창을 연 뒤 다른 곳에서 내용이 바뀌었어요.</b> 아직 저장하지 않았고, 입력한 내용은 그대로 있어요.</p>'+
+      '<dl>'+diff.map(function(x){return '<dt>지금 저장된 '+esc(x[0])+'</dt><dd>'+(x[1]?esc(x[1]):'(비어 있음)')+'</dd>'}).join('')+'</dl>'+
+      '<div class="t-btns">'+(E.noForce?'':'<button type="button" class="btn sm primary" data-act="sheet-force">내 입력으로 저장</button>')+(E.open?'<button type="button" class="btn sm" data-act="sheet-reload">내 입력을 버리고 최신 내용 열기</button>':'')+'</div>';
+  }
+  var box=document.createElement('div');box.id='sheet-cf';box.className='sheet-cf';box.setAttribute('role','alert');box.innerHTML=h;
+  if(foot)foot.parentNode.insertBefore(box,foot);else $('#sheet-form').appendChild(box);
+  box.scrollIntoView({block:'nearest'});
+  $('#toast').hidden=true; /* 안내는 창 안에 있다. 알림이 그 값을 가리지 않게 */
 }
 function ferr(msg){var e=$('#f-err');if(e)e.textContent=msg}
 function segRadio(name,opts,val){return '<div class="seg">'+opts.map(function(o){return '<label><input type="radio" name="'+name+'" id="f-'+name+'-'+o[0]+'" value="'+o[0]+'"'+(o[0]===val?' checked':'')+'><span>'+o[1]+'</span></label>'}).join('')+'</div>'}
@@ -1246,7 +1296,8 @@ function taskForm(t,preset){
     '<label class="f"><span>메모 (선택)</span><textarea id="f-note" name="note">'+esc(t.note||'')+'</textarea></label>'+
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="del-task" data-id="'+t.id+'">삭제</button>')+(t.seriesId?'<button type="button" class="btn danger" data-act="del-series" data-id="'+esc(t.id)+'">이 날부터 반복 삭제</button>':'')+'<span class="sp"></span><button class="btn primary">저장</button></div>',
-    function(fd){
+    function(fd,live){
+      if(live)t=live;
       var title=(fd.get('title')||'').trim();
       if(!title)return ferr('제목을 입력하세요.');
       if(!isDate(fd.get('date')))return ferr('날짜를 선택하세요.');
@@ -1293,7 +1344,8 @@ function taskForm(t,preset){
         msg='이 날 이후 반복 일정 '+(n+1)+'개를 수정했습니다.';
       }
       save();closeSheet();render();toast(msg);
-    });
+    },isNew?null:Object.assign(editOf('tasks',t,taskForm,function(x){return [['제목',x.title],['분류',CAT[x.cat]||x.cat],['날짜',x.date],['시작 시간',x.time],['종료 시간',x.timeEnd],['상태',STATUS[x.status]],['메모',x.note],['색',isHex(x.color)?x.color:'']]}),
+      {add:function(x){var s=x.seriesId&&find(S.series,x.seriesId);if(s)skipRemove(s,x.date);else{delete x.seriesId;delete x.repeat;delete x.repeatUntil}S.tasks.push(x)}}));
 }
 
 /* ---------- 프로젝트 ---------- */
@@ -1309,14 +1361,15 @@ function projForm(p){
       '<div class="memo-tools"><button type="button" class="btn sm" data-act="memo-check">☑ 체크 항목 추가</button><p class="help">줄 앞에 “- [ ] ”를 쓰면 체크 항목이 됩니다. 카드에서 바로 체크할 수 있어요.</p></div></div>'+
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="del-proj" data-id="'+p.id+'">삭제</button>')+'<span class="sp"></span><button class="btn prod">저장</button></div>',
-    function(fd){
+    function(fd,live){
+      if(live)p=live;
       var name=(fd.get('name')||'').trim();if(!name)return ferr('프로젝트명을 입력하세요.');
       var o=isNew?{id:uid()}:p;
       var was=isNew?0:o.progress;o.name=name;o.tags=fd.getAll('tags');o.due=isDate(fd.get('due'))?fd.get('due'):'';o.progress=Math.max(0,Math.min(100,Math.round(+fd.get('progress')||0)));o.note=(fd.get('note')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);o.subsNum=fd.get('subsNum')==='1';aimSave(o,fd);
       if(isNew)S.projects.push(o);
       save();closeSheet();render();
       if(o.progress>=100&&was<100)askDeleteProj(o);else toast(isNew?'프로젝트를 추가했습니다.':'프로젝트를 저장했습니다.');
-    });
+    },isNew?null:editOf('projects',p,projForm,function(x){return [['프로젝트명',x.name],['세부 작업',(x.tags||[]).join(', ')],['마감일',x.due],['진행률',x.progress+'%'],['메모',x.note]].concat(vSubs(x))}));
 }
 var cfmYes=null,RFROM=Object.create(null);
 function askYesNo(title,msg,yes){
@@ -1393,13 +1446,14 @@ function pieceForm(p){
     '<label class="f"><span>집중 연습 구간</span><input type="text" id="f-section" name="section" value="'+esc(p.section||'')+'" placeholder="예: 16~32마디" autocomplete="off"></label>'+
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="del-piece" data-id="'+p.id+'">삭제</button>')+'<span class="sp"></span><button class="btn piano">저장</button></div>',
-    function(fd){
+    function(fd,live){
+      if(live)p=live;
       var title=(fd.get('title')||'').trim();if(!title)return ferr('곡목을 입력하세요.');
       var o=isNew?{id:uid(),logs:[]}:p;
       o.title=title;o.composer=(fd.get('composer')||'').trim();o.section=(fd.get('section')||'').trim();o.subs=subsFromText(fd.get('subs'),o.subs);o.subsNum=fd.get('subsNum')==='1';aimSave(o,fd);
       if(isNew){S.pieces.push(o);if(S.timer&&!S.timer.pieceId)S.timer.pieceId=o.id}
       save();closeSheet();render();toast(isNew?'연습곡을 추가했습니다.':'연습곡을 저장했습니다.');
-    });
+    },isNew?null:editOf('pieces',p,pieceForm,function(x){return [['곡목',x.title],['작곡가',x.composer],['집중 연습 구간',x.section]].concat(vSubs(x))}));
 }
 function logForm(p,preSec,fromTimer,after){
   var mins=preSec?Math.max(1,Math.round(preSec/60)):'';
@@ -1409,7 +1463,8 @@ function logForm(p,preSec,fromTimer,after){
     '<label class="f"><span>연습 일지</span><textarea id="f-ltext" name="text" placeholder="잘된 점, 막힌 마디, 다음에 할 것"></textarea></label>'+
     '<p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot"><span class="sp"></span><button class="btn piano">기록 저장</button></div>',
-    function(fd){
+    function(fd,live){
+      p=live;
       var m=Math.max(0,+fd.get('min')||0),text=(fd.get('text')||'').trim();
       if(!m&&!text)return ferr('연습 시간이나 일지 중 하나는 입력하세요.');
       p.logs.unshift({id:uid(),date:isDate(fd.get('date'))?fd.get('date'):today(),sec:Math.round(m*60),bpm:0,text:text});
@@ -1417,7 +1472,7 @@ function logForm(p,preSec,fromTimer,after){
       if(after)try{after()}catch(e){}
       if(fromTimer)resetTimer();
       save();closeSheet();render();toast('연습 기록을 저장했습니다.');
-    });
+    },editOf('pieces',p,null,function(){var t=T();return fromTimer?[['타이머',t.running?'다시 재는 중':fmtDur(Math.round(tPracticed()/1000))]]:[]}));
 }
 /* 12조: 연습 중인 조를 골라 두고, 끝낸 조를 체크한다 */
 var KEYS12=[
@@ -1702,6 +1757,7 @@ function goalPickSheet(date,grp){
     sub('연습곡',pieceOrder(S.pieces).map(function(p){return opt('k','piece',p.id,'piano',stT(p,p.title),p.section||'')}).join(''))+
     sub('되면 하기',mb.filter(function(m){return m.cat==='piano'}).map(function(m){return opt('k','maybe',m.id,'piano',m.title,CAT.piano)}).join(''))+
     sub('직접 적은 목표',customs.filter(isPianoGoal).map(function(g){return opt('k','custom',g.id,'piano',g.title,CAT.piano)}).join(''));
+  var opened=clone((dayRec(td)||{goals:[]}).goals);
   sheet((isT?'오늘':(diffD(td,today())===1?'내일':fmtDay(td)))+'의 목표 고르기',
     (isT?'':'<p class="help">'+fmtDay(td)+'에 오늘 화면으로 그대로 올라옵니다.</p>')+
     '<fieldset class="f" id="gp-f-w"><legend class="pk-legend">작업 목표 <span id="gp-count-w" class="mono"></span></legend><div class="picks">'+workHtml+'</div>'+
@@ -1712,14 +1768,14 @@ function goalPickSheet(date,grp){
     function(fd){
       var c=goalCount();
       if(!c.w&&!c.k)return ferr('목표를 하나 이상 고르거나 직접 적어 주세요.');
-      var dd=dayRec(td,true),old=dd.goals,goals=[],seenK=Object.create(null),dupN=0;
+      var dd=dayRec(td,true),old=dd.goals.slice(),goals=[],seenK=Object.create(null),dupN=0;
       var gk=function(g){var l=linkedSrc(g);return l?l.kind+':'+l.o.id:'t:'+tkey(g.title)};
       var push0=goals.push;goals.push=function(g){var k=gk(g);if(seenK[k]){dupN++;return goals.length}seenK[k]=1;return push0.call(goals,g)}; /* 같은 목표는 한 번만 */
       fd.getAll('goal').forEach(function(v){
         var k=v.indexOf('|'),type=v.slice(0,k),id=v.slice(k+1),prev=null,g;
         old.forEach(function(x){if(x.ref&&x.ref.type===type&&x.ref.id===id)prev=x});
         if(!prev&&(type==='proj'||type==='piece'))old.forEach(function(x){if(!prev&&srcKey(x)===type+':'+id)prev=x}); /* 되면 하기로 올렸던 같은 프로젝트·곡이면 그 목표(완료·세부 목표)를 이어 쓴다 */
-        if(type==='custom'){g=prev||find(old,id);if(g)goals.push(g);return}
+        if(type==='custom'){g=prev||find(old,id);if(!g&&(g=find(opened,id)))g=clone(g);if(g)goals.push(g);return} /* 다른 탭에서 지웠어도 여기서 골라 둔 것은 되살린다 */
         var src=type==='proj'?find(S.projects,id):type==='piece'?find(S.pieces,id):find(S.maybe,id);if(!src)return;
         var cat0=type==='proj'?'prod':type==='piece'?'piano':src.cat,twin=null;
         if(!prev)old.forEach(function(x){if(!twin&&!gSrcKey(x)&&gTitleKey(x)===gTitleKey({title:src.name||src.title,cat:cat0}))twin=x}); /* 같은 이름으로 직접 적어 둔 목표 → 완료·세부 목표·시간을 이어받는다 */
@@ -1727,11 +1783,12 @@ function goalPickSheet(date,grp){
         goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false,subs:prev?(prev.subs||[]):(type==='maybe'&&!linkedSrc(src)?JSON.parse(JSON.stringify(src.subs||[])).map(function(x){x.done=false;return x}):[]),subsNum:prev?!!prev.subsNum:(type==='maybe'&&!linkedSrc(src)?!!src.subsNum:false)});
       });
       [['newWork','prod'],['newKey','piano']].forEach(function(x){var t=(fd.get(x[0])||'').trim();if(t){var gid=uid();goals.push({id:gid,title:t,cat:x[1],ref:{type:'custom',id:gid},done:false})}});
+      old.forEach(function(x){if(!find(opened,x.id))goals.push(x)}); /* 창을 연 뒤 다른 탭에서 더한 목표는 빼지 않는다 */
       goals.sort(function(a,b){return (isPianoGoal(a)?1:0)-(isPianoGoal(b)?1:0)});
       goals=goals.slice();
       var dd2=dedupeGoals(goals);goals=dd2.list;dupN+=dd2.n; /* 직접 적은 것과 목록에서 고른 것이 같은 이름이면 하나로 */
       dd.goals=goals;if(dupN)setTimeout(function(){toast('겹치는 목표 '+dupN+'개는 한 번만 넣었어요.')},50);save();closeSheet();render();toast(isT?'오늘의 목표를 정했어요.':'내일 목표를 정해 뒀어요.');
-    });
+    },{get:function(){return {}},open:function(){goalPickSheet(td,grp)},view:function(){var x=dayRec(td);return [['목표',(x?x.goals:[]).map(function(g){return g.title}).join('\n')]]}});
   goalCount();
   if(grp){var fs=$('#gp-f-'+grp);if(fs)setTimeout(function(){fs.scrollIntoView({block:'start'})},30)} /* 누른 쪽 목록을 먼저 보여 준다 */
 }
@@ -1834,11 +1891,12 @@ function memoSheet(m){
     '<label class="f"><span>내용</span><textarea id="mm-body" name="body" rows="10">'+esc(m.body||'')+'</textarea></label>'+
     '<p class="help">'+(m.created?'처음 적은 때 '+memoWhen(m.created)+' · ':'')+'마지막 수정 '+memoWhen(m.updated)+'</p>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><button type="button" class="btn danger" data-act="memo-del" data-id="'+m.id+'">삭제</button><span class="sp"></span><button class="btn primary">저장</button></div>',
-    function(fd){
+    function(fd,live){
+      m=live;
       var t=(fd.get('title')||'').trim(),b=String(fd.get('body')||'').replace(/\s+$/,'');
       if(!t&&!b.trim())return ferr('내용을 적거나, 필요 없으면 삭제를 눌러 주세요.');
       m.title=t;m.body=b;m.updated=new Date().toISOString();save();closeSheet();render();toast('메모를 저장했어요.');
-    });
+    },editOf('memos',m,memoSheet,function(x){return [['제목',x.title],['내용',x.body]]}));
 }
 function memoQuickSave(){
   var ta=$('#mm-new');if(!ta)return;var b=ta.value.replace(/\s+$/,'');if(!b.trim()){ta.focus();return}
@@ -1876,13 +1934,14 @@ function noteSheet(n,secId){
     '<label class="f"><span>내용</span><textarea id="nt-body" name="body" rows="7" placeholder="방법, 순서, 주의할 점을 자유롭게 적어 두세요. 주소를 적으면 링크가 됩니다.">'+esc(n.body||'')+'</textarea></label>'+
     '<label class="f"><span>자료 링크 (선택)</span><input type="url" id="nt-link" name="link" value="'+esc(n.link||'')+'" placeholder="영상, 글, 강의 주소" autocomplete="off" inputmode="url"></label>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="nt-del" data-id="'+n.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">저장</button></div>',
-    function(fd){
+    function(fd,live){
+      if(live)n=live;
       var t=(fd.get('title')||'').trim();if(!t)return ferr('제목을 입력하세요.');
       var link=(fd.get('link')||'').trim();if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
       var o=isNew?{id:uid(),pin:false}:n;o.title=t;o.body=(fd.get('body')||'').trim();o.link=link;o.sec=fd.get('sec')||'';o.updated=new Date().toISOString();
       if(isNew)S.notes.push(o);
       save();closeSheet();ui.view==='notes'?render():(location.hash='notes');toast(isNew?'팁을 적어 뒀어요.':'저장했어요.');
-    });
+    },isNew?null:editOf('notes',n,noteSheet,function(x){return [['목차',(find(S.noteSecs,x.sec)||{}).title],['제목',x.title],['내용',x.body],['자료 링크',x.link]]}));
 }
 function noteSecsSheet(){
   var secs=noteSecs();
@@ -1898,7 +1957,7 @@ function noteSecsSheet(){
         if(!m&&old[i]&&!used[old[i].id]&&lines.indexOf(old[i].title)<0)m=old[i]; /* 같은 자리의 이름만 바꾼 경우 */
         var id=m?m.id:uid();used[id]=1;out.push({id:id,title:t,order:i})});
       S.noteSecs=out;save();closeSheet();render();toast('목차를 저장했어요.');
-    });
+    },{get:function(){return {}},open:noteSecsSheet,view:function(){return [['목차',noteSecs().map(function(x){return x.title}).join('\n')]]}});
 }
 function routinePanel(td){
   var list=byOrd(S.routines).filter(function(r){return rtOn(r,td)}),off=S.routines.length-list.length,done=list.filter(function(r){return rtDone(r,td)}).length,ro=ui.reorder==='rt';
@@ -1931,14 +1990,15 @@ function rtSheet(r){
     '<label class="f"><span>링크 (선택)</span><input type="url" id="rt-link" name="link" value="'+esc(r.link||'')+'" placeholder="AI 결과물, 플레이리스트, 메일함 주소" autocomplete="off" inputmode="url"></label>'+
     '<p class="help">링크를 넣으면 오늘 화면에 열기 버튼이 생겨요. 예약해 둔 AI 작업의 결과 페이지를 넣어 두면 편합니다.</p>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="rt-del" data-id="'+r.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">저장</button></div>',
-    function(fd){
+    function(fd,live){
+      if(live)r=live;
       var t=(fd.get('title')||'').trim();if(!t)return ferr('할 일을 입력하세요.');
       var days=fd.getAll('days').map(Number);if(!days.length)return ferr('하는 요일을 하루 이상 고르세요.');
       var link=(fd.get('link')||'').trim();if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
       var o=isNew?{id:uid()}:r;o.title=t;o.kind=fd.get('kind')||'learn';o.note=(fd.get('note')||'').trim();o.link=link;o.days=days.length===7?[]:days;
       if(isNew)S.routines.push(o);
       save();closeSheet();render();toast(isNew?'데일리 항목을 추가했어요.':'저장했어요.');
-    });
+    },isNew?null:editOf('routines',r,rtSheet,function(x){return [['할 일',x.title],['분류',RT_KIND[x.kind]],['하는 요일',x.days&&x.days.length?[1,2,3,4,5,6,0].filter(function(i){return x.days.indexOf(i)>=0}).map(function(i){return WD[i]}).join('·'):'매일'],['메모',x.note],['링크',x.link]]}));
 }
 function maybeInGoals(td){
   var gd=dayRec(td),inG=Object.create(null),tk=function(t){return String(t||'').trim().replace(/\s+/g,' ').toLowerCase()};
@@ -1972,6 +2032,9 @@ function subsNumFor(subs){
   if(!subs)return false;var hit=false,chk=function(o){if(!hit&&o&&o.subs===subs&&o.subsNum)hit=true};
   S.projects.forEach(chk);S.pieces.forEach(chk);S.maybe.forEach(chk);S.days.forEach(function(d){d.goals.forEach(chk)});return hit;
 }
+function vSubs(o){return [['최종 목표',o.aim],['세부 목표',subsText(o.subs)],['번호 매기기',o.subsNum?'켜짐':'꺼짐']]}
+function inList(key,id){return {get:function(){return find(S[key],id)},add:function(o){S[key].push(o)}}}
+function editOf(key,o,open,view){var E=inList(key,o.id);E.open=open;E.view=view;return E}
 function numBox(o){return '<label class="num-opt"><input type="checkbox" name="subsNum" id="subs-num" value="1"'+(o&&o.subsNum?' checked':'')+'><span>번호 매기기 (1. 2. 3.)</span></label>'}
 function subsList(subs,kind,owner,date,live){
   if(!subs||!subs.length)return '';var num=subsNumFor(subs);
@@ -1991,10 +2054,12 @@ function goalDetailSheet(date,id){
     '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="gd-subs" name="subs" rows="5" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리&#10;러프 바운스해서 들어 보기">'+esc(subsText(so.o.subs))+'</textarea></label>'+numBox(so.o)+
     '<p class="help">'+(lp?so.name+' “'+esc(lp.name||lp.title)+'”과 같은 세부 목표예요. 여기서 고치면 '+so.name+'에도 반영됩니다.':'줄을 지우면 그 세부 목표도 빠집니다. 같은 문장은 체크 상태가 그대로 남아요.')+'</p>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><button type="button" class="btn danger" data-act="goal-remove" data-id="'+g.id+'" data-date="'+date+'">목표에서 빼기</button><span class="sp"></span><button class="btn primary">저장</button></div>',
-    function(fd){
+    function(fd,live){
+      g=live;so=subOwner(g);lp=so.kind?so.o:null;
       if(custom){var t=(fd.get('title')||'').trim();if(!t)return ferr('목표를 입력하세요.');g.title=t}
       so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';aimSave(so.o,fd);save();closeSheet();render();toast(lp?so.name+'에도 반영했어요.':'저장했어요.');
-    });
+    },{get:function(){var x=dayRec(date);return x?find(x.goals,id):null},open:function(){goalDetailSheet(date,id)},add:function(x){dayRec(date,true).goals.push(x)},
+      view:function(x){var w=subOwner(x);return [['목표',x.title],['연결',w.kind?w.name+' · '+(w.o.name||w.o.title):'']].concat(vSubs(w.o))}});
 }
 /* 작업실 프로젝트와 세부 목표 공유: 프로젝트에서 온 목표·되면 하기는 프로젝트의 세부 목표를 같이 쓴다 */
 function linkedSrc(o){
@@ -2054,7 +2119,7 @@ function projSubsSheet(p){
     '<label class="f"><span>세부 목표 (한 줄에 하나씩)</span><textarea id="ps-subs" name="subs" rows="6" placeholder="예: 2절 스트링 보이싱 다시 잡기&#10;브릿지 4마디 리듬 정리">'+esc(subsText(p.subs))+'</textarea></label>'+numBox(p)+
     '<p class="help">오늘의 목표나 되면 하기에 이 '+(p.name?'프로젝트':'연습곡')+'를 넣으면 같은 세부 목표가 보이고, 어디서 체크해도 함께 바뀝니다.</p>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span><button class="btn '+(p.name?'prod':'piano')+'">저장</button></div>',
-    function(fd){p.subs=subsFromText(fd.get('subs'),p.subs);p.subsNum=fd.get('subsNum')==='1';save();closeSheet();render();toast('세부 목표를 저장했어요.')});
+    function(fd,live){p=live;p.subs=subsFromText(fd.get('subs'),p.subs);p.subsNum=fd.get('subsNum')==='1';save();closeSheet();render();toast('세부 목표를 저장했어요.')},editOf(find(S.projects,p.id)?'projects':'pieces',p,projSubsSheet,function(x){return vSubs(x).slice(1)}));
 }
 /* 되면 하기 */
 function maybeSheet(m){
@@ -2074,7 +2139,8 @@ function maybeSheet(m){
     '<label class="f"><span>세부 목표 (선택, 한 줄에 하나씩)</span><textarea id="mb-subs" name="subs" rows="3" placeholder="예: 킥·베이스 정리&#10;레퍼런스 곡과 비교">'+esc(subsText(isNew?[]:subOwner(m).o.subs))+'</textarea></label>'+numBox(isNew?null:subOwner(m).o)+(!isNew&&linkedSrc(m)?'<p class="help" style="margin-top:-8px">'+linkedSrc(m).name+'과 같은 세부 목표예요. 여기서 고치면 함께 반영됩니다.</p>':'')+
     '<fieldset class="f"><legend>분류</legend>'+segRadio('cat',[['prod','음악 작업'],['piano','연주'],['job','알바'],['etc','기타']],m.cat)+'</fieldset>'+
     '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot">'+(isNew?'':'<button type="button" class="btn danger" data-act="maybe-del" data-id="'+m.id+'">삭제</button>')+'<span class="sp"></span><button class="btn primary">'+(isNew?'넣기':'저장')+'</button></div>',
-    function(fd){
+    function(fd,live){
+      if(live)m=live;
       var t=(fd.get('title')||'').trim(),picks=fd.getAll('pick'),n=0;
       if(!isNew){if(!t)return ferr('할 일을 입력하세요.');m.title=t;m.cat=fd.get('cat')||'prod';var so=subOwner(m);so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';aimSave(so.o,fd);save();closeSheet();render();toast('저장했어요.');return}
       if(!t&&!picks.length)return ferr('목록에서 고르거나 할 일을 직접 적어 주세요.');
@@ -2082,16 +2148,17 @@ function maybeSheet(m){
         S.maybe.push({id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:false,doneAt:''});n++});
       if(t){var nm={id:uid(),title:t,cat:fd.get('cat')||'prod',done:false,doneAt:'',subs:subsFromText(fd.get('subs'),[]),subsNum:fd.get('subsNum')==='1'};aimSave(nm,fd);S.maybe.push(nm);n++}
       save();closeSheet();render();toast('되면 하기에 '+n+'개 넣었어요.');
-    });
+    },isNew?null:editOf('maybe',m,maybeSheet,function(x){return [['할 일',x.title],['분류',CAT[x.cat]||x.cat]].concat(vSubs(subOwner(x).o))}));
 }
 /* 기상 */
 function wakeSheet(){
-  var d=dayRec(today());
+  var td=today(),d=dayRec(td);
   sheet('오늘 기상 시각',
     timePick('wake','일어난 시각',d&&d.wake||'')+
     '<p class="help">잠든 시각은 기록하지 않아요. 새벽 4시 전에 일어났다면 늦게까지 깨어 있던 것으로 보고 평균을 냅니다.</p><p class="err" id="f-err" role="alert"></p>'+
     '<div class="sheet-foot">'+(d&&d.wake?'<button type="button" class="btn danger" data-act="wake-clear">기록 지우기</button>':'')+'<span class="sp"></span><button class="btn primary">저장</button></div>',
-    function(fd){var w=fd.get('wake')||'';if(!w)return ferr('시각을 고르세요.');dayRec(today(),true).wake=w;save();closeSheet();render();toast('기상 시각을 기록했어요.')});
+    function(fd){var w=fd.get('wake')||'';if(!w)return ferr('시각을 고르세요.');dayRec(td,true).wake=w;save();closeSheet();render();toast('기상 시각을 기록했어요.')},
+    {get:function(){return {}},open:wakeSheet,view:function(){var x=dayRec(td);return [['기상 시각',x&&x.wake]]}});
 }
 /* 통계: 최근 7일 기상 시각 */
 function wakeStats(){
@@ -2187,7 +2254,7 @@ function cpSheet(){
     function(fd){
       var o={};CP_FIELDS.forEach(function(f){var v=String(fd.get(f[0])||'');o[f[0]]=f[0]==='principles'?v.split('\n').map(function(x){return x.trim()}).filter(Boolean).join('\n'):v.trim()});
       S.compass[k]=o;save();closeSheet();render();toast(CP_NAMES[k]+' 기준을 저장했어요.');
-    });
+    },{get:function(){return S.compass[k]},open:cpSheet,view:function(x){return CP_FIELDS.map(function(f){return [f[1],x[f[0]]]})}});
 }
 /* ---------- 화면 ---------- */
 function dotsFor(date){
@@ -2222,6 +2289,7 @@ function closeDaySheet(to){
     '<p class="help">마치면 오늘 화면이 '+fmtDay(nx)+'로 바뀌고, 데일리 체크는 새로 시작해요. 되면 하기는 그대로 남아요.</p>'+
     '<div class="sheet-foot"><span class="sp"></span><button type="button" class="btn" data-act="close-sheet">아직 아니에요</button><button class="btn primary">하루 마치기</button></div>',
     function(fd){
+      d=dayRec(td);left=(d?d.goals:[]).filter(function(g){return !g.done}); /* 저장할 때의 목표로 다시 */
       var ids=fd.getAll('carry'),nd=dayRec(nx,true),moved=0,dup=0;
       left.forEach(function(g){
         if(ids.indexOf(g.id)<0)return;
@@ -2235,7 +2303,7 @@ function closeDaySheet(to){
       S.curDay=nx;save();closeSheet();ui.todayTab='goals';render();
       if(ui.calSel===td){ui.calSel=ui.calCursor=nx}
       toast('하루를 마쳤어요.'+(moved?' 목표 '+moved+'개를 넘겼어요.':'')+(dup?' '+dup+'개는 '+fmtShort(nx)+'에 이미 있어요.':''),false,5000);
-    });
+    },{get:function(){return {}},noForce:true,open:function(){closeDaySheet(to&&to>today()?to:undefined)},view:function(){var x=dayRec(td);return [['날짜',fmtDay(today())],['못 끝낸 목표',(x?x.goals:[]).filter(function(g){return !g.done}).map(function(g){return g.title}).join('\n')]]}});
 }
 function topCompact(td){
   var d=dayRec(td),w=d&&d.wake,c=S.compass,ws=weekStart(td),strip='';
@@ -2802,9 +2870,10 @@ var ACT={
     var sec=Math.round(tPracticed()/1000);if(sec<1)return;
     if(!g){resetTimer();save();render();return}
     var d=dayRec(today(),true);
+    var addSec=function(){var x=tObj(),dd=dayRec(d.id,true);if(x&&x.kind===g.kind&&x.id===g.id)x.o.sec=itemSec(x.o)+sec;dd.focusSec=Math.round(+dd.focusSec||0)+sec}; /* 창이 열린 사이 S가 바뀌었을 수 있어 저장할 때 다시 찾는다 */
     if(g.kind==='piece')return logForm(g.o,sec,true);
     var pc=tLinkedPiece(g); /* 연주곡과 이어진 목표는 연습 기록으로 남긴다 */
-    if(pc)return logForm(pc,sec,true,function(){g.o.sec=itemSec(g.o)+sec;d.focusSec=Math.round(+d.focusSec||0)+sec});
+    if(pc)return logForm(pc,sec,true,addSec);
     g.o.sec=itemSec(g.o)+sec;d.focusSec=Math.round(+d.focusSec||0)+sec;
     resetTimer();save();render();toast(g.title+' '+fmtDur(sec)+' 기록했어요.');
   }
@@ -2818,8 +2887,9 @@ document.addEventListener('click',function(e){if(e.target.closest('a[href]'))ret
   if(f)f(b,e)});
 var RO_BLOCK=/^(t-|metro-|undo$|wipe$|clear-sample$|snap-all$|snap-memos$|end-day|close-day|sync-now$|sync-use-)/; /* 보기 전용 탭에서 바로 막는 동작 (나머지는 저장 단계에서 되돌림) */
 document.addEventListener('submit',function(e){e.preventDefault();if(e.target.id!=='sheet-form'||!sheetSubmit)return;
-  if(!tabEditor){toast(RO_MSG,false,6000);return} /* 창을 닫지 않아 입력한 내용이 남는다 */
-  sheetSubmit(new FormData(e.target))});
+  sheetSave(false)}); /* 저장하지 못하면 창을 닫지 않아 입력한 내용이 남는다 */
+ACT['sheet-force']=function(){sheetSave(true)};
+ACT['sheet-reload']=function(){var E=sheetEdit,o=E&&E.get();if(E&&o&&E.open)E.open(o)};
 document.addEventListener('input',function(e){
   var el=e.target;
   if(el.dataset&&el.dataset.pt!==undefined){var n=setPt(+el.value,false);el.style.setProperty('--v',ptFill(n));var o=$('#out-pt');if(o)o.textContent=n+'pt';return}
@@ -2955,7 +3025,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2027010203, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2027010204, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 /* Firestore 문서 한 개는 1MiB(1,048,576바이트)까지. 필드 이름·시각 등 여유를 빼고 UTF-8 바이트로 잰다 */
 var CLOUD_WARN=800*1024,CLOUD_MAX=1048576-4096;
@@ -3561,7 +3631,7 @@ function tabCanWrite(){
 }
 /* ---- 상태 바꾸기 ---- */
 function becomeReadonly(){
-  var was=tabEditor;tabStarted=true;tabEditor=false;
+  var was=tabEditor;tabStarted=true;tabEditor=false;undoSnap=null;undoPatch=null;
   if(was){
     stashUnsaved('demote');syncStop();
     var raw=null;try{raw=localStorage.getItem(KEY)}catch(e){}
@@ -3578,7 +3648,7 @@ function becomeEditor(){
   if(tabEditor)return;
   var first=!tabStarted;tabEditor=true;tabStarted=true;hoState='';
   if(hoWait){clearTimeout(hoWait.t);hoWait=null}
-  if(!first){S=load();T()} /* 보기 전용이던 탭: 저장된 최신 기록에서 다시 시작 */
+  if(!first){undoSnap=null;undoPatch=null;S=load();T()} /* 보기 전용이던 탭: 저장된 최신 기록에서 다시 시작 */
   draftAdopt();
   editorStart();
   render();

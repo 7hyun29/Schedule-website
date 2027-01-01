@@ -4,7 +4,9 @@
 필요:  pip install playwright, Chrome (CHROME 환경 변수로 경로 지정 가능)
 
 실제 사용자 데이터·네트워크를 쓰지 않는다. http://localhost 요청을 가로채 파일을 돌려주고 나머지는 모두 끊는다.
-시간에 기대지 않는다: 임대(lease) 확인 타이머를 멈춰 두고 테스트가 직접 상태를 바꾼다.
+시간에 기대지 않는다: 임대(lease) 방식에서는 확인 타이머와 Date.now를 모두 멈추고, 테스트가 시계와 확인을 직접 움직인다.
+(타이머만 멈추면 실제로 8초가 지났을 때 새로 연 탭이 임대가 만료된 것으로 보고 편집 탭이 된다.)
+TAB_GUARD_DELAY=9000 처럼 주면 단계마다 그만큼 실제로 기다린다. 결과가 같아야 한다.
 그래서 '편집권을 잃는 순간의 저장'과 '이미 잃은 뒤의 저장'이 실행 시점에 따라 섞이지 않는다.
 """
 import json, os, sys
@@ -16,13 +18,15 @@ ANCHOR = '/* ---------- 시작 ---------- */'
 assert SRC.count(ANCHOR) == 1
 SRC = SRC.replace(ANCHOR, '''window.__T={get S(){return S},get editor(){return tabEditor},get started(){return tabStarted},
 get unsaved(){return unsavedStr},get last(){return lastRaw},get snaps(){return snapCache.map(function(x){return {reason:x.reason,str:x.str}})},
-idle:function(){return snapChain},save:save,render:render,persist:persistMain,id:TAB_ID,ho:function(){return handoverBlock()},today:today,exp:exportText,imp:importText,force:forceEdit};
+idle:function(){return snapChain},save:save,render:render,persist:persistMain,id:TAB_ID,ho:function(){return handoverBlock()},today:today,act:ACT,exp:exportText,imp:importText,force:forceEdit};
 ''' + ANCHOR)
 URL = 'http://localhost/index.html'
 KEY, DRAFT, LEASE = 'studio-log-v1', 'studio-log-draft', 'studio-log-editor-lease'
 # 임대 방식: Web Locks를 없애고 2초마다 도는 임대 확인을 멈춘다(처음 한 번은 앱이 직접 실행한다)
 LEASE_INIT = '''Object.defineProperty(Navigator.prototype,'locks',{configurable:true,get(){return undefined}});
-(()=>{const si=window.setInterval;window.setInterval=(f,ms,...a)=>ms===2000?0:si(f,ms,...a)})();'''
+(()=>{const si=window.setInterval;window.setInterval=(f,ms,...a)=>{if(ms===2000){window.__tick=f;return 0}return si(f,ms,...a)};
+Date.now=()=>1800000000000+(+localStorage.getItem('__clock')||0)})();'''
+DELAY = int(os.environ.get('TAB_GUARD_DELAY', '0'))
 RES = []
 
 
@@ -47,6 +51,7 @@ class Env:
         p.wait_for_function('window.__T&&__T.started')
         if editor is not None: assert p.evaluate('__T.editor') is editor, 'editor=%s' % p.evaluate('__T.editor')
         idle(p)
+        if DELAY: p.wait_for_timeout(DELAY)
         return p
 
     def close(self):
@@ -88,6 +93,7 @@ def t_memo_readonly(b):
         r.reload(); r.wait_for_function('window.__T&&__T.started')
         check(f'1-c[{m}] 보기 전용 탭을 새로고침해도 그 탭 초안 유지', val(r, '#mm-new') == '보기 전용 초안', val(r, '#mm-new'))
         a.reload(); a.wait_for_function('window.__T&&__T.started')
+        check(f'1-c[{m}] 편집 탭을 새로고침해도 자기 초안을 되찾음', '편집 탭 초안' in val(a, '#mm-new'), val(a, '#mm-new'))
         e.close()
 
 
@@ -174,6 +180,18 @@ def t_r2(b):
     check('3-f 충돌 뒤 권한 상실: 내 변경 보존·보관본 1개', '내 변경' in a.evaluate('__T.unsaved') and unsaved_n(a) == 1, [unsaved_n(a), '내 변경' in a.evaluate('__T.unsaved')]); e.close()
 
 
+def t_lease_expiry(b):
+    e = Env(b, True); a = e.tab('#today', True); r = e.tab('#today', False)
+    clock = lambda ms: r.evaluate("v=>localStorage.setItem('__clock',v)", str(ms))
+    clock(8000); r.evaluate('__tick()')
+    check('5-a 임대 8.000초: 아직 만료 아님', not r.evaluate('__T.editor') and a.evaluate('__T.editor'))
+    a.evaluate('__tick()'); clock(16000); r.evaluate('__tick()')
+    check('5-b 편집 탭이 갱신하면 다시 8초', not r.evaluate('__T.editor'))
+    clock(16001); r.evaluate('__tick()'); idle(r)
+    check('5-c 8초를 넘기면 기다리던 탭이 편집 탭', r.evaluate('__T.editor'))
+    a.evaluate('__tick()'); check('5-d 원래 탭은 보기 전용, 편집 탭은 하나', not a.evaluate('__T.editor') and r.evaluate('__T.editor')); e.close()
+
+
 def t_basic(b):
     e = Env(b); a = e.tab(editor=True)
     for i, (n, f) in enumerate(SAVE.items()):
@@ -193,12 +211,17 @@ def t_basic(b):
     check('4-e 저장 공간 부족: 경고·실패 안내, 메모는 이 탭 기록에 남음', '저장 실패' in a.inner_text('#alerts') and '저장하지 못했' in toast(a) and '용량 초과 메모' in a.evaluate('__T.exp()'), toast(a)); e.close()
 
 
-with sync_playwright() as p:
-    b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
-    for t in (t_memo_readonly, t_memo_promote, t_memo_lost_moment, t_goal, t_r2, t_basic):
-        print('==', t.__name__)
-        try: t(b)
-        except Exception as x: check(t.__name__ + ' 끝까지 실행', False, str(x).split('Call log')[0])
-    b.close()
-bad = [n for n, ok in RES if not ok]
-print(f'\n{len(RES)-len(bad)}/{len(RES)} 통과'); sys.exit(1 if bad else 0)
+def main(tests):
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
+        for t in tests:
+            print('==', t.__name__)
+            try: t(b)
+            except Exception as x: check(t.__name__ + ' 끝까지 실행', False, str(x).split('Call log')[0])
+        b.close()
+    bad = [n for n, ok in RES if not ok]
+    print(f'\n{len(RES)-len(bad)}/{len(RES)} 통과'); sys.exit(1 if bad else 0)
+
+
+if __name__ == '__main__':
+    main((t_memo_readonly, t_memo_promote, t_memo_lost_moment, t_goal, t_r2, t_lease_expiry, t_basic))
