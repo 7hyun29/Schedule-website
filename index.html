@@ -979,7 +979,7 @@ function normalize(o){
       if(!isObj(x)||!isDate(x.id)||find(b.days,x.id))return;
       var d=Object.assign({},x),gs=Object.create(null),bs=Object.create(null);
       d.wake=cleanTime(d.wake);
-      d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,200).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);g.sec=Math.max(0,Math.round(+g.sec||0))||undefined;if(!g.sec)delete g.sec;g.aim=String(g.aim==null?'':g.aim).trim().slice(0,200);if(!g.aim)delete g.aim;return g});
+      d.goals=(Array.isArray(d.goals)?d.goals:[]).filter(isObj).slice(0,200).map(function(g){g=Object.assign({},g);g.id=uniqId(g.id,gs);g.title=String(g.title||'목표');if(!has(CAT,g.cat))g.cat='prod';g.done=!!g.done;if(!isObj(g.ref))g.ref={type:'custom',id:g.id};g.subs=cleanSubs(g.subs);if(Array.isArray(g.pick)){g.pick=g.pick.filter(function(x,i,a){return typeof x==='string'&&x&&a.indexOf(x)===i})}if(!Array.isArray(g.pick)||!g.pick.length)delete g.pick;g.sec=Math.max(0,Math.round(+g.sec||0))||undefined;if(!g.sec)delete g.sec;g.aim=String(g.aim==null?'':g.aim).trim().slice(0,200);if(!g.aim)delete g.aim;return g});
       d.blocks=(Array.isArray(d.blocks)?d.blocks:[]).filter(isObj).map(function(k){k=Object.assign({},k);k.id=uniqId(k.id,bs);if(!has(CAT,k.cat))k.cat='prod';k.min=Math.max(1,Math.min(600,Math.round(+k.min)||50));k.goal=cleanId(k.goal);k.title=k.title==null?'':String(k.title);return k});
       d.focusSec=Math.max(0,Math.round(+d.focusSec||0))||undefined;if(!d.focusSec)delete d.focusSec;
       d.routine=isObj(d.routine)?Object.keys(d.routine).reduce(function(a,key){if(d.routine[key]===true)a[key]=true;return a},{}):{};
@@ -1740,15 +1740,16 @@ function addRow(cat,date){
   return '<div class="g-add '+cat+'"><input type="text" id="ga-'+cat+'-'+date+'" data-addgoal="'+cat+'" data-date="'+date+'" maxlength="120" autocomplete="off" placeholder="'+(cat==='piano'?'연습할 것 적기':'해야 할 일 적기')+'" aria-label="'+(cat==='piano'?'건반 연습':'작업 목표')+' 추가"><button class="btn sm" data-act="goal-add" data-cat="'+cat+'" data-date="'+date+'">추가</button>'+
     '<button class="btn sm ghost" data-act="goal-pick" data-date="'+date+'" data-grp="'+(cat==='piano'?'k':'w')+'">'+(cat==='piano'?'연주곡에서':'작업실에서')+'</button></div>';
 }
+function pickBtn(g,date){return '<button class="sub-add" data-act="goal-subs" data-id="'+g.id+'" data-date="'+date+'">'+(g.pick?'오늘 몫 다시 고르기':'오늘 할 세부 목표 고르기')+'</button>'}
 function goalsPanel(td){
   var d=dayRec(td),gs=d?d.goals:[],work=gs.filter(function(g){return !isPianoGoal(g)}),keys=gs.filter(isPianoGoal),done=gs.filter(function(g){return g.done}).length;
   var ro=ui.reorder==='goals';
   var row=function(g,i,arr){
-    var so=subOwner(g),gsubs=so.o.subs,sc=subCount(gsubs);
+    var so=subOwner(g),all=so.o.subs,gsubs=goalSubs(g),sc=subCount(gsubs),part=gsubs.length<all.length;
     var mv=ro?'<span class="mv-mini">'+dragHandle(g.title)+'<button data-act="gmove" data-id="'+g.id+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="'+esc(g.title)+' 위로">↑</button><button data-act="gmove" data-id="'+g.id+'" data-dir="1"'+(i===arr.length-1?' disabled':'')+' aria-label="'+esc(g.title)+' 아래로">↓</button></span>':'';
     return '<li class="goal '+g.cat+(g.done?' done':'')+'"'+(ro?' data-dg="goals" data-id="'+g.id+'"':'')+'><div class="g-row"><button class="g-check" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+' '+(g.done?'완료 취소':'완료로 표시')+'">'+(g.done?ic('done'):ic('todo'))+'</button>'+
-      '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+sc:'')+(itemSec(g)?' · '+fmtDur(itemSec(g)):'')+'</span></button>'+timerBtn('goal',g,td)+mv+'</div>'+aimHtml(g)+goalKeys(g)+
-      (gsubs.length?subsList(gsubs,so.kind||'goal',so.id,td,true)+'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">'+ic('plus')+'세부 목표 고치기·추가</button>':'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
+      '<button class="g-main" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'" aria-label="'+esc(g.title)+' 세부 목표 보기"><span class="g-title">'+esc(g.title)+'</span><span class="g-meta">'+esc(goalMeta(g))+(sc?' · '+(part?'오늘 몫 '+sc.replace('세부 ','')+' (전체 '+all.length+')':sc):'')+(itemSec(g)?' · '+fmtDur(itemSec(g)):'')+'</span></button>'+timerBtn('goal',g,td)+mv+'</div>'+aimHtml(g)+goalKeys(g)+
+      (gsubs.length?subsList(all,so.kind||'goal',so.id,td,true,gsubs)+(all.length>1?pickBtn(g,td):'')+'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">'+ic('plus')+'세부 목표 고치기·추가</button>':'<button class="sub-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부 목표 적기</button>')+'</li>';
   };
   var group=function(name,list,empty,cat){
     var n=list.filter(function(g){return g.done}).length;
@@ -1757,12 +1758,12 @@ function goalsPanel(td){
   };
   return '<section class="panel"><div class="ph"><h2>오늘의 목표</h2><div class="t-btns">'+(gs.length>1?'<button class="btn sm'+(ro?' primary':' ghost')+'" data-act="reorder" data-kind="goals">'+(ro?'순서 끝':'순서')+'</button>':'')+'<button class="btn sm ghost" data-act="goal-pick">'+(gs.length?'바꾸기':'고르기')+'</button></div></div>'+
     (gs.length?group('작업 목표',work,'아래에 적거나, 가져오기로 작업실·되면 하기에서 가져오세요.','prod')+group('건반 연습',keys,'아래에 적거나, 가져오기로 연습곡을 가져오세요.','piano')+
-      (done>=gs.length?'<p class="help" style="margin-top:10px">오늘 할 일을 다 끝냈어요. 나머지는 여유롭게.</p>':'')
+      (done>=gs.length?doneNotice(td):'')
       :'<p class="empty">오늘 해야 할 일을 적어 두세요. 개수 제한은 없어요.</p>'+addRow('prod',td)+addRow('piano',td)+'<button class="btn ghost" data-act="goal-pick" style="margin-top:8px">'+ic('plus')+'작업실·연주곡·되면 하기에서 가져오기</button>')+tomorrowGoals(td)+'</section>';
 }
 function tomorrowGoals(td){
   var tm=addD(td,1),d=dayRec(tm),gs=d?d.goals:[],w=gs.filter(function(g){return !isPianoGoal(g)}),k=gs.filter(isPianoGoal);
-  var li=function(g){var gsubs=subOwner(g).o.subs,sc=subCount(gsubs);return '<li class="tmr-g"><button class="tmr-item" data-act="goal-detail" data-id="'+g.id+'" data-date="'+tm+'"><i class="dot '+g.cat+'" aria-hidden="true"></i><span>'+esc(g.title)+'</span><span class="tmr-add">'+(sc?(gsubs.length+'개'):'+ 세부')+'</span></button>'+subsList(gsubs,'goal',g.id,tm,false)+'</li>'};
+  var li=function(g){var gsubs=goalSubs(g),sc=subCount(gsubs);return '<li class="tmr-g"><button class="tmr-item" data-act="goal-detail" data-id="'+g.id+'" data-date="'+tm+'"><i class="dot '+g.cat+'" aria-hidden="true"></i><span>'+esc(g.title)+'</span><span class="tmr-add">'+(sc?(gsubs.length+'개'):'+ 세부')+'</span></button>'+subsList(gsubs,'goal',g.id,tm,false)+'</li>'};
   return '<div class="tmr"><div class="tmr-h"><span>내일 목표</span><button class="btn sm ghost" data-act="goal-pick" data-date="'+tm+'">'+(gs.length?'바꾸기':ic('plus')+'미리 정하기')+'</button></div>'+
     (gs.length?'<ul class="tmr-list">'+(w.length?'<li class="tmr-sub prod">작업 목표 · '+w.length+'</li>'+w.map(li).join(''):'')+(k.length?'<li class="tmr-sub piano">건반 연습 · '+k.length+'</li>'+k.map(li).join(''):'')+'</ul>':'<p class="help">자기 전에 정해 두면 내일 오늘 화면에 바로 올라옵니다.</p>')+'</div>';
 }
@@ -1817,7 +1818,7 @@ function goalPickSheet(date,grp){
         var cat0=type==='proj'?'prod':type==='piece'?'piano':src.cat,twin=null;
         if(!prev)old.forEach(function(x){if(!twin&&!gSrcKey(x)&&gTitleKey(x)===gTitleKey({title:src.name||src.title,cat:cat0}))twin=x}); /* 같은 이름으로 직접 적어 둔 목표 → 완료·세부 목표·시간을 이어받는다 */
         if(twin){var gT={id:uid(),title:src.name||src.title,cat:cat0,ref:{type:type,id:id},done:false,subs:[]};mergeGoalInto(gT,twin);goals.push(gT);return}
-        goals.push({id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false,subs:prev?(prev.subs||[]):(type==='maybe'&&!linkedSrc(src)?JSON.parse(JSON.stringify(src.subs||[])).map(function(x){x.done=false;return x}):[]),subsNum:prev?!!prev.subsNum:(type==='maybe'&&!linkedSrc(src)?!!src.subsNum:false)});
+        goals.push(Object.assign({},prev||{},{id:prev?prev.id:uid(),title:src.name||src.title,cat:type==='proj'?'prod':type==='piece'?'piano':src.cat,ref:{type:type,id:id},done:prev?!!prev.done:false,subs:prev?(prev.subs||[]):(type==='maybe'&&!linkedSrc(src)?JSON.parse(JSON.stringify(src.subs||[])).map(function(x){x.done=false;return x}):[]),subsNum:prev?!!prev.subsNum:(type==='maybe'&&!linkedSrc(src)?!!src.subsNum:false)})); /* 잰 시간·오늘 몫 같은 칸도 이어 쓴다 */
       });
       [['newWork','prod'],['newKey','piano']].forEach(function(x){var t=(fd.get(x[0])||'').trim();if(t){var gid=uid();goals.push({id:gid,title:t,cat:x[1],ref:{type:'custom',id:gid},done:false})}});
       old.forEach(function(x){if(!find(opened,x.id))goals.push(x)}); /* 창을 연 뒤 다른 탭에서 더한 목표는 빼지 않는다 */
@@ -1856,9 +1857,9 @@ function blocksPanel(td){
     row('작업 목표',w,'prod')+row('건반 연습',k,'piano')+'</section>';
 }
 function blkCell(g,td){
-  var so=subOwner(g),subs=so.o.subs||[],n=subs.filter(function(x){return x.done}).length,pct=g.done?100:(subs.length?Math.round(n/subs.length*100):0);
-  var bnum=subsNumFor(subs);
-  var sq=subs.map(function(x,i){return '<button class="blk-sq'+(x.done?' on':'')+(bnum?' nb':'')+'" data-act="sub-toggle" data-kind="'+(so.kind||'goal')+'" data-id="'+so.id+'" data-date="'+td+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" title="'+esc(x.text)+'" aria-label="세부 목표 '+esc(x.text)+', '+(x.done?'완료. 눌러서 취소':'눌러서 완료')+'">'+(bnum?(i+1):'')+'</button>'}).join('');
+  var so=subOwner(g),all=so.o.subs||[],subs=goalSubs(g),n=subs.filter(function(x){return x.done}).length,pct=g.done?100:(subs.length?Math.round(n/subs.length*100):0);
+  var bnum=subsNumFor(all);
+  var sq=all.map(function(x,i){return subs.indexOf(x)<0?'':'<button class="blk-sq'+(x.done?' on':'')+(bnum?' nb':'')+'" data-act="sub-toggle" data-kind="'+(so.kind||'goal')+'" data-id="'+so.id+'" data-date="'+td+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" title="'+esc(x.text)+'" aria-label="세부 목표 '+esc(x.text)+', '+(x.done?'완료. 눌러서 취소':'눌러서 완료')+'">'+(bnum?(i+1):'')+'</button>'}).join('');
   return '<div class="blk '+g.cat+(g.done?' on':'')+(subs.length?' has-subs':'')+'" style="--p:'+pct+'%"><i class="blk-fill" aria-hidden="true"></i>'+
     '<button class="blk-t" data-act="goal-toggle" data-id="'+g.id+'" aria-pressed="'+!!g.done+'" aria-label="'+esc(g.title)+', '+(g.done?'달성. 눌러서 취소':'아직. 눌러서 달성으로 표시')+'"><span>'+esc(g.title)+'</span>'+(subs.length?'<span class="blk-c mono">'+n+'/'+subs.length+'</span>':'')+'</button>'+
     (subs.length?'<div class="blk-s">'+sq+'</div>':'<button class="blk-add" data-act="goal-detail" data-id="'+g.id+'" data-date="'+td+'">+ 세부</button>')+'</div>';
@@ -1866,7 +1867,7 @@ function blkCell(g,td){
 /* 세부 목표를 다 채우면 오늘 목표를 달성으로, 하나라도 풀면 다시 진행 중으로 */
 function syncGoalsWithSubs(){
   var d=dayRec(today());if(!d)return;
-  d.goals.forEach(function(g){var subs=subOwner(g).o.subs||[];if(!subs.length)return;var all=subs.every(function(x){return x.done});if(all&&!g.done)g.done=true;else if(!all&&g.done&&g.autoDone)g.done=false;g.autoDone=all?true:(g.done?g.autoDone:false)});
+  d.goals.forEach(function(g){var subs=goalSubs(g);if(!subs.length)return;var all=subs.every(function(x){return x.done});if(all&&!g.done)g.done=true;else if(!all&&g.done&&g.autoDone)g.done=false;g.autoDone=all?true:(g.done?g.autoDone:false)});
 }
 function mbMeta(m){
   var r=m.ref||{},x;
@@ -2214,11 +2215,12 @@ var SUBS_MAX=100;
 function cleanSubs(a){var seen=Object.create(null);return (Array.isArray(a)?a:[]).filter(isObj).slice(0,SUBS_MAX).map(function(x){return{id:uniqId(x.id,seen),text:String(x.text||'').trim().slice(0,2000),done:!!x.done}}).filter(function(x){return x.text})}
 function subsFromText(txt,old){
   var used=Object.create(null);old=old||[];
-  return String(txt||'').split('\n').map(function(t){return t.trim()}).filter(Boolean).slice(0,SUBS_MAX).map(function(t){
+  var lines=String(txt||'').split('\n').map(function(t){return t.trim()}).filter(Boolean).slice(0,SUBS_MAX),out=lines.map(function(t){
     var o=null;old.forEach(function(x){if(!o&&x.text===t&&!used[x.id])o=x});
-    if(o){used[o.id]=1;return{id:o.id,text:t,done:!!o.done}}
-    return{id:uid(),text:t,done:false};
+    if(!o)return null;used[o.id]=1;return{id:o.id,text:t,done:!!o.done};
   });
+  /* 줄 수가 같은데 글만 바뀐 줄은 같은 항목을 고친 것: id를 이어 써서 오늘 몫으로 고른 것이 풀리지 않게 한다 (체크는 새로) */
+  return out.map(function(x,i){if(x)return x;var o=lines.length===old.length?old[i]:null;if(o&&!used[o.id]){used[o.id]=1;return{id:o.id,text:lines[i],done:false}}return{id:uid(),text:lines[i],done:false}});
 }
 function subsText(subs){return (subs||[]).map(function(x){return x.text}).join('\n')}
 function subCount(subs){if(!subs||!subs.length)return '';var n=subs.filter(function(x){return x.done}).length;return '세부 '+n+'/'+subs.length}
@@ -2230,9 +2232,9 @@ function vSubs(o){return [['최종 목표',o.aim],['세부 목표',subsText(o.su
 function inList(key,id){return {get:function(){return find(S[key],id)},add:function(o){S[key].push(o)}}}
 function editOf(key,o,open,view){var E=inList(key,o.id);E.open=open;E.view=view;return E}
 function numBox(o){return '<label class="num-opt"><input type="checkbox" name="subsNum" id="subs-num" value="1"'+(o&&o.subsNum?' checked':'')+'><span>번호 매기기 (1. 2. 3.)</span></label>'}
-function subsList(subs,kind,owner,date,live){
+function subsList(subs,kind,owner,date,live,only){
   if(!subs||!subs.length)return '';var num=subsNumFor(subs);
-  return '<ul class="subs'+(num?' num':'')+'">'+subs.map(function(x,i){var nb=num?'<span class="sub-no mono">'+(i+1)+'.</span>':'';
+  return '<ul class="subs'+(num?' num':'')+'">'+subs.map(function(x,i){if(only&&only.indexOf(x)<0)return '';var nb=num?'<span class="sub-no mono">'+(i+1)+'.</span>':'';
     return live?'<li><button class="sub'+(x.done?' done':'')+'" data-act="sub-toggle" data-kind="'+kind+'" data-id="'+owner+'" data-date="'+(date||'')+'" data-sub="'+x.id+'" aria-pressed="'+x.done+'" aria-label="'+esc(x.text)+' '+(x.done?'완료 취소':'완료로 표시')+'"><i class="sub-box" aria-hidden="true">'+(x.done?ic('done'):'')+'</i>'+nb+'<span>'+linkify(x.text)+'</span></button></li>'
       :'<li class="sub-ro'+(num?' n':'')+'">'+nb+'<span>'+linkify(x.text)+'</span></li>';
   }).join('')+'</ul>';
@@ -2251,7 +2253,9 @@ function goalDetailSheet(date,id){
     function(fd,live){
       g=live;so=subOwner(g);lp=so.kind?so.o:null;
       if(custom){var t=(fd.get('title')||'').trim();if(!t)return ferr('목표를 입력하세요.');g.title=t}
-      so.o.subs=subsFromText(fd.get('subs'),so.o.subs);so.o.subsNum=fd.get('subsNum')==='1';aimSave(so.o,fd);save();closeSheet();render();toast(lp?so.name+'에도 반영했어요.':'저장했어요.');
+      var was=so.o.subs;so.o.subs=subsFromText(fd.get('subs'),was);
+      if(g.pick)so.o.subs.forEach(function(x){if(!find(was,x.id))g.pick.push(x.id)}); /* 오늘 목표에서 새로 적은 것은 오늘 몫에 넣는다 */
+      so.o.subsNum=fd.get('subsNum')==='1';aimSave(so.o,fd);save();closeSheet();render();toast(lp?so.name+'에도 반영했어요.':'저장했어요.');
     },{get:function(){var x=dayRec(date);return x?find(x.goals,id):null},open:function(){goalDetailSheet(date,id)},add:function(x){dayRec(date,true).goals.push(x)},
       view:function(x){var w=subOwner(x);return [['목표',x.title],['연결',w.kind?w.name+' · '+(w.o.name||w.o.title):'']].concat(vSubs(w.o))}});
 }
@@ -2269,6 +2273,9 @@ function aimOwner(o){return subOwner(o).o}
 function aimHtml(o){var a=String(aimOwner(o).aim||'').trim();return a?'<div class="aim"><span>최종 목표</span><span>'+linkify(a)+'</span></div>':''}
 function aimField(o,id,ph){return '<label class="f"><span>최종 목표 (선택)</span><input type="text" id="'+id+'" name="aim" value="'+esc(o&&o.aim||'')+'" maxlength="200" placeholder="'+ph+'" autocomplete="off"></label>'}
 function aimSave(o,fd){var a=String(fd.get('aim')||'').trim().slice(0,200);if(a)o.aim=a;else delete o.aim}
+/* 오늘 몫: 목표에 고른 세부 목표 id(g.pick)가 있으면 그것만 오늘 보이고, 그것만 끝내면 달성이다.
+   고르지 않았거나 고른 것이 모두 지워졌으면 전부가 오늘 몫이다. 세부 목표 자체는 프로젝트·연습곡에 그대로 있다. */
+function goalSubs(g){var a=subOwner(g).o.subs||[],p=g.pick;if(!p||!p.length)return a;var f=a.filter(function(x){return p.indexOf(x.id)>=0});return f.length?f:a}
 function subOwner(o){var l=linkedSrc(o);if(l){if(!Array.isArray(l.o.subs))l.o.subs=[];return {o:l.o,kind:l.kind,id:l.o.id,name:l.name}}if(!Array.isArray(o.subs))o.subs=[];return {o:o,kind:null,id:o.id}}
 /* ---------- 같은 목표가 두 번 들어가지 않게 ----------
    같은 날의 목표 중 (1) 같은 프로젝트·연주곡·되면 하기를 가리키거나 (2) 작업/건반 같은 쪽에서 이름이 같으면 같은 목표로 본다.
@@ -2281,8 +2288,10 @@ function mergeGoalInto(keep,dup){
   keep.done=!!(keep.done||dup.done);
   var sec=(+keep.sec||0)+(+dup.sec||0);if(sec)keep.sec=sec;
   if(!keep.aim&&dup.aim)keep.aim=dup.aim;
-  var from=subOwner(dup).o.subs||[],to=subOwner(keep).o;if(from!==to.subs){var have=Object.create(null);(to.subs||[]).forEach(function(x){have[String(x.text||'').trim()]=1});
-    from.forEach(function(x){var t=String(x.text||'').trim();if(t&&!have[t]){have[t]=1;to.subs.push(JSON.parse(JSON.stringify(x)))}})}
+  var from=subOwner(dup).o.subs||[],to=subOwner(keep).o;
+  if(from===to.subs&&keep.pick){if(dup.pick)keep.pick=uniqList(keep.pick.concat(dup.pick));else delete keep.pick}
+  if(from!==to.subs){var have=Object.create(null);(to.subs||[]).forEach(function(x){have[String(x.text||'').trim()]=1});
+    from.forEach(function(x){var t=String(x.text||'').trim();if(t&&!have[t]){have[t]=1;to.subs.push(JSON.parse(JSON.stringify(x)));if(keep.pick)keep.pick.push(x.id)}})}
 }
 function dedupeGoals(list){
   var out=[],at=Object.create(null),n=0;
@@ -2382,7 +2391,7 @@ function closeDaySheet(to){
   var rts=rtToday(td),rtd=rts.filter(function(r){return rtDone(r,td)}).length,nx=isDate(to)&&to>td?to:addD(td,1);
   sheet(fmtDay(td)+' 마치기',
     '<div class="cd-sum"><div><b class="mono">'+gd+' / '+gs.length+'</b><span>오늘의 목표</span></div><div><b class="mono">'+rtd+' / '+rts.length+'</b><span>데일리</span></div><div><b class="mono">'+(d&&d.wake?d.wake:'—')+'</b><span>기상</span></div></div>'+
-    (left.length?'<fieldset class="f"><legend>못 끝낸 목표 · 체크한 것은 '+(nx===addD(td,1)?'내일(':'(')+fmtShort(nx)+') 목표로 넘어가요</legend><div class="picks">'+left.map(function(g){var sc=subCount(subOwner(g).o.subs);return '<label class="pick '+g.cat+'"><input type="checkbox" name="carry" id="cd-'+g.id+'" value="'+g.id+'" checked><span class="pk-main"><b>'+esc(g.title)+'</b><span>'+esc(goalMeta(g))+(sc?' · '+sc:'')+'</span></span></label>'}).join('')+'</div></fieldset>'
+    (left.length?'<fieldset class="f"><legend>못 끝낸 목표 · 체크한 것은 '+(nx===addD(td,1)?'내일(':'(')+fmtShort(nx)+') 목표로 넘어가요</legend><div class="picks">'+left.map(function(g){var sc=subCount(goalSubs(g));return '<label class="pick '+g.cat+'"><input type="checkbox" name="carry" id="cd-'+g.id+'" value="'+g.id+'" checked><span class="pk-main"><b>'+esc(g.title)+'</b><span>'+esc(goalMeta(g))+(sc?' · '+sc:'')+'</span></span></label>'}).join('')+'</div></fieldset>'
       :'<p class="help">'+(gs.length?'오늘 목표를 다 끝냈어요. 수고했어요.':'오늘 정한 목표가 없었어요.')+'</p>')+
     '<p class="help">마치면 오늘 화면이 '+fmtDay(nx)+'로 바뀌고, 데일리 체크는 새로 시작해요. 되면 하기는 그대로 남아요.</p>'+
     '<div class="sheet-foot"><span class="sp"></span><button type="button" class="btn" data-act="close-sheet">아직 아니에요</button><button class="btn primary">하루 마치기</button></div>',
@@ -2395,6 +2404,7 @@ function closeDaySheet(to){
         var same=nd.goals.some(function(x){return x.from===g.id})||sameGoalIn(nd.goals,g);
         if(same){dup++;return}
         var linked=!!linkedSrc(g),nid=uid(),copy={id:nid,title:g.title,cat:g.cat,ref:linked?JSON.parse(JSON.stringify(g.ref)):{type:'custom',id:nid},done:false,subs:linked?[]:JSON.parse(JSON.stringify(g.subs||[])),subsNum:!!g.subsNum,carried:td,from:g.id};
+        if(g.pick&&goalSubs(g).length<subOwner(g).o.subs.length){var rest=goalSubs(g).filter(function(x){return !x.done}).map(function(x){return x.id});if(rest.length)copy.pick=rest}
         nd.goals.push(copy);moved++;
       });
       takeSnap('before-close');if(d)d.closedAt=new Date().toISOString();
@@ -2958,14 +2968,43 @@ window.addEventListener('pagehide',metroStop);
 /* 오늘의 계획 동작 */
 ACT['goal-pick']=function(b){goalPickSheet(b.dataset.date,b.dataset.grp)};
 ACT['goal-toggle']=function(b){var d=dayRec(today());if(!d)return;var g=find(d.goals,b.dataset.id);if(!g)return;g.done=!g.done;g.autoDone=false;save();render();
-  var nb=document.querySelector('[data-act="goal-toggle"][data-id="'+g.id+'"]');if(nb)nb.focus();if(g.done&&d.goals.every(function(x){return x.done}))toast('오늘의 목표 3가지를 다 끝냈어요.')};
+  var nb=document.querySelector('[data-act="goal-toggle"][data-id="'+g.id+'"]');if(nb)nb.focus();if(g.done)goalsDoneToast(d.id)};
+function goalSubsSheet(date,id){
+  var d=dayRec(date),g=d?find(d.goals,id):null;if(!g)return;
+  var all=subOwner(g).o.subs,when=date===today()?'오늘':diffD(date,today())===1?'내일':fmtShort(date),p=g.pick||[];
+  sheet(when+' 할 세부 목표',
+    '<div class="f"><b style="font-weight:600;overflow-wrap:anywhere">'+esc(g.title)+'</b><span class="help">고른 것만 '+when+' 화면에 보이고, 다 끝내면 목표가 달성돼요. 고르지 않으면 전부 보여요.</span></div>'+
+    '<div class="picks">'+all.map(function(x){return '<label class="pick '+g.cat+'"><input type="checkbox" name="sub" id="gs-'+x.id+'" value="'+x.id+'"'+(p.indexOf(x.id)>=0?' checked':'')+'><span class="pk-main"><b>'+esc(x.text)+'</b>'+(x.done?'<span>이미 완료</span>':'')+'</span></label>'}).join('')+'</div>'+
+    '<p class="err" id="f-err" role="alert"></p><div class="sheet-foot"><span class="sp"></span><button type="button" class="btn" data-act="close-sheet">취소</button><button class="btn primary">저장</button></div>',
+    function(fd,live){
+      var now=subOwner(live).o.subs,ids=fd.getAll('sub').filter(function(x){return find(now,x)});
+      if(ids.length&&ids.length<now.length)live.pick=ids;else delete live.pick;
+      var was=live.done;if(date===today())syncGoalsWithSubs();
+      save();closeSheet();render();
+      if(live.done&&!was)goalsDoneToast(date,'저장했어요.');else toast(live.pick?when+' 할 세부 목표 '+ids.length+'개를 골랐어요.':'세부 목표를 전부 보여 줘요.');
+    },{get:function(){var x=dayRec(date);return x?find(x.goals,id):null},open:function(){goalSubsSheet(date,id)},
+      view:function(x){return [['세부 목표',subsText(subOwner(x).o.subs)],['고른 것',x.pick?subsText(goalSubs(x)):'전부']]}});
+}
+ACT['goal-subs']=function(b){goalSubsSheet(b.dataset.date||today(),b.dataset.id)};
+/* 오늘 할 일을 다 끝냈을 때: 묻기만 한다. 날짜는 [하루 마치기]를 눌러야 넘어간다 */
+function goalsAllDone(td){var d=dayRec(td);return !!(d&&d.goals.length&&d.goals.every(function(g){return g.done}))}
+function doneNotice(td){
+  var r=rtToday(td).filter(function(x){return !rtDone(x,td)}).length,t=itemsOn(td).tasks.filter(function(x){return x.status!=='done'}).length,l=[];
+  if(r)l.push('데일리 '+r+'개');if(t)l.push('일정 '+t+'개');
+  return '<div class="notice" id="all-done" style="margin:12px 0 0"><span><b>오늘 할 일을 다 끝냈어요.</b>'+(l.length?' '+l.join(', ')+'가 남아 있어요.':'')+'</span><button class="btn sm primary" data-act="close-day">하루 마치기</button></div>';
+}
+function goalsDoneToast(td,msg){
+  if(!goalsAllDone(td)||td!==today()){if(msg)toast(msg);return}
+  toast('오늘 할 일을 다 끝냈어요.',false,8000);
+  if(tabEditor&&storageOK){var b=document.createElement('button');b.setAttribute('data-act','close-day');b.textContent='하루 마치기';$('#toast').appendChild(b)}
+}
 ACT['goal-detail']=function(b){goalDetailSheet(b.dataset.date||today(),b.dataset.id)};
 ACT['goal-remove']=function(b){closeSheet();withUndo('목표에서 뺐어요.',function(){var d=dayRec(b.dataset.date);if(d)d.goals=d.goals.filter(function(g){return g.id!==b.dataset.id})})};
 ACT['sub-toggle']=function(b){
   var o=b.dataset.kind==='proj'?find(S.projects,b.dataset.id):b.dataset.kind==='piece'?find(S.pieces,b.dataset.id):b.dataset.kind==='maybe'?find(S.maybe,b.dataset.id):(function(){var d=dayRec(b.dataset.date);return d?find(d.goals,b.dataset.id):null})();
   if(!o||!o.subs)return;var x=find(o.subs,b.dataset.sub);if(!x)return;x.done=!x.done;
   var td=today(),dd=dayRec(td),before=dd?dd.goals.filter(function(g){return g.done}).length:0;syncGoalsWithSubs();var after=dd?dd.goals.filter(function(g){return g.done}).length:0;
-  save();render();if(after>before)toast('세부 목표를 다 채워서 목표를 달성했어요.');
+  save();render();if(after>before)goalsDoneToast(td,'세부 목표를 다 채워서 목표를 달성했어요.');
   var nb=document.querySelector('[data-act="sub-toggle"][data-id="'+b.dataset.id+'"][data-sub="'+b.dataset.sub+'"]');if(nb)nb.focus();
 };
 ACT['proj-subs']=function(b){var p=find(S.projects,b.dataset.id);if(p)projSubsSheet(p)};
@@ -3059,7 +3098,7 @@ ACT['maybe-new']=function(){maybeSheet(null)};
 ACT['maybe-edit']=function(b){var m=find(S.maybe,b.dataset.id);if(m)maybeSheet(m)};
 ACT['maybe-toggle']=function(b){var m=find(S.maybe,b.dataset.id);if(!m)return;m.done=!m.done;m.doneAt=m.done?today():'';save();render();var nb=document.querySelector('[data-act="maybe-toggle"][data-id="'+m.id+'"]');if(nb)nb.focus()};
 ACT['maybe-del']=function(b){closeSheet();withUndo('되면 하기에서 지웠어요.',function(){S.maybe=S.maybe.filter(function(m){return m.id!==b.dataset.id})})};
-ACT['close-day']=function(){closeDaySheet()};
+ACT['close-day']=function(){$('#toast').hidden=true;closeDaySheet()};
 ACT['sync-day']=function(){closeDaySheet(clockDay())};ACT['sync-day-old']=function(){S.curDay=clockDay();save();render();toast('오늘 날짜로 맞췄어요.')};
 ACT['snaps']=function(){snapRefresh().then(snapSheet)};
 ACT['snap-memos']=function(b){var x=snapList()[+b.dataset.i],o=x&&parseStr(x.str);if(!o)return;
@@ -3077,7 +3116,7 @@ document.addEventListener('input',function(e){if(e.target&&/^gp-new-/.test(e.tar
 
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2027010207, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2027010208, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay','inbox','inboxCats','rtGroups'];
 /* Firestore 문서 한 개는 1MiB(1,048,576바이트)까지. 필드 이름·시각 등 여유를 빼고 UTF-8 바이트로 잰다 */
 var CLOUD_WARN=800*1024,CLOUD_MAX=1048576-4096;
