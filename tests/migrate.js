@@ -223,7 +223,7 @@ if(run('M9')){sec('M9','대용량 이전');
   await addMemo(C.p,'보류 중 메모');await syncNow(C.p);
   ok(cdata(s2.cloud).memos.some(m=>(m.title+m.body).includes('보류 중 메모'))&&cdata(s2.cloud).notes.length===20,'M9b 보류 중에도 원래 되던 동기화가 계속 됨');
   // 한도에 가까운 클라우드에 새 기기로 로그인
-  const N=await device(s2.cloud,errs,null);st=await state(N.p);
+  const N=await device(s2.cloud,errs,null);await syncNow(N.p);st=await state(N.p);
   ok(!(await asks(N.p))&&st.notes.length===20&&/보류/.test(await alerts(N.p)),'M9b 새 기기로 받아도 원본 그대로 보류');
   await N.ctx.close();
   const held=await exportJson(C.p);ok(held.notes.length===20,'M9b 보류 중 JSON 백업에 원본 포함');
