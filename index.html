@@ -1159,6 +1159,7 @@ function closeSheet(){
   if(a||q)setTimeout(function(){if(a)finishPush(a);if(q)onRemote(q)},0);
 }
 function editView(E,o){return E.view(o).map(function(x){return [x[0],String(x[1]==null?'':x[1]).trim()]})}
+function editKey(E,o){return o?JSON.stringify(editView(E,o)):'deleted'}
 /* 모든 입력 창의 저장이 지나는 길. 저장할 수 없거나 충돌이면 창과 입력을 그대로 둔다 */
 function sheetSave(force){
   var form=$('#sheet-form'),E=sheetEdit,live,old=$('#sheet-cf');
@@ -1167,6 +1168,7 @@ function sheetSave(force){
   if(!editReady(true))return;
   if(!E){sheetSubmit(new FormData(form));return}
   live=E.get();
+  if(force&&editKey(E,live)!==E.seen)return sheetConflict(E,live,true); /* 안내에서 본 상태와 지금이 다르다(또 수정·삭제·복원): 덮지 않고 다시 묻는다 */
   if(!live){
     if(!force||!E.add||!E.copy)return sheetConflict(E,null);
     /* 지워진 대상을 되살려 저장. 입력이 잘못돼 저장까지 못 가면 되살린 것도 물린다 */
@@ -1175,16 +1177,17 @@ function sheetSave(force){
     if(sheetSubmit&&$('#sheet-form')===form){S=normalize(JSON.parse(before));T()}
     return;
   }
-  if(!force&&JSON.stringify(editView(E,live))!==JSON.stringify(E.base))return sheetConflict(E,live);
+  if(!force&&editKey(E,live)!==JSON.stringify(E.base))return sheetConflict(E,live);
   sheetSubmit(new FormData(form),live);
 }
-function sheetConflict(E,live){
+function sheetConflict(E,live,again){
+  E.seen=editKey(E,live); /* 사용자가 이 안내에서 보고 고르는 상태 */
   var foot=document.querySelector('#sheet-form .sheet-foot'),h;
-  if(!live)h='<p><b>이 항목은 다른 탭에서 삭제됐어요.</b> 아직 저장하지 않았고, 입력한 내용은 그대로 있어요.</p>'+
+  if(!live)h='<p><b>'+(again?'안내한 뒤 이 항목이 다른 탭에서 삭제됐어요. 다시 확인해 주세요.':'이 항목은 다른 탭에서 삭제됐어요.')+'</b> 아직 저장하지 않았고, 입력한 내용은 그대로 있어요.</p>'+
     (E.add&&E.copy?'<div class="t-btns"><button type="button" class="btn sm primary" data-act="sheet-force">되살려서 내 입력으로 저장</button></div>':'');
   else{
     var diff=editView(E,live).filter(function(x,i){return !E.base[i]||E.base[i][0]!==x[0]||E.base[i][1]!==x[1]});
-    h='<p><b>이 창을 연 뒤 다른 곳에서 내용이 바뀌었어요.</b> 아직 저장하지 않았고, 입력한 내용은 그대로 있어요.</p>'+
+    h='<p><b>'+(again?'안내한 뒤 다른 곳에서 내용이 또 바뀌었어요. 다시 확인해 주세요.':'이 창을 연 뒤 다른 곳에서 내용이 바뀌었어요.')+'</b> 아직 저장하지 않았고, 입력한 내용은 그대로 있어요.'+(diff.length?'':' 지금 저장된 것은 이 창을 열었을 때와 같은 내용이에요.')+'</p>'+
       '<dl>'+diff.map(function(x){return '<dt>지금 저장된 '+esc(x[0])+'</dt><dd>'+(x[1]?esc(x[1]):'(비어 있음)')+'</dd>'}).join('')+'</dl>'+
       '<div class="t-btns">'+(E.noForce?'':'<button type="button" class="btn sm primary" data-act="sheet-force">내 입력으로 저장</button>')+(E.open?'<button type="button" class="btn sm" data-act="sheet-reload">내 입력을 버리고 최신 내용 열기</button>':'')+'</div>';
   }
@@ -3025,7 +3028,7 @@ ACT['cp-edit']=function(){cpSheet()};
 ACT['cp-reset']=function(){var k=ui.cpTab==='piano'?'piano':'prod';closeSheet();withUndo(CP_NAMES[k]+' 기준을 초안으로 되돌렸어요.',function(){S.compass[k]=compassDefaults()[k]})};
 /* ---------- 기기 간 동기화 (Firebase) ---------- */
 var FB_CFG={apiKey:"AIzaSyCsXw4GbpgEubt5DbFXxonydnK30WmrFdM",authDomain:"scedule-data.firebaseapp.com",projectId:"scedule-data",storageBucket:"scedule-data.firebasestorage.app",messagingSenderId:"118376106672",appId:"1:118376106672:web:37f8b7d16e78bf98094975"};
-var APP_VER=2027010204, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
+var APP_VER=2027010205, /* 배포할 때마다 올린다: 날짜(YYYYMMDD)+그날 번호(2자리). 더 낮은 버전은 더 높은 버전이 저장한 기록에 쓰지 않는다 */
     NEWER_KEYS=['days','maybe','routines','notes','noteSecs','memos','compass','curDay'];
 /* Firestore 문서 한 개는 1MiB(1,048,576바이트)까지. 필드 이름·시각 등 여유를 빼고 UTF-8 바이트로 잰다 */
 var CLOUD_WARN=800*1024,CLOUD_MAX=1048576-4096;

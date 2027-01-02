@@ -89,6 +89,52 @@ def t_deleted(b):
         check(f'E7 {n}: 되살려서 저장', c[5](stored(r)) == want and not is_open(r), c[5](stored(r))); e.close()
 
 
+
+AGAIN = lambda js: js.replace('상대', '또 바뀜').replace('05:30', '05:40').replace("'g9'", "'g8'").replace("'z'", "'z2'")
+LISTS = ('tasks', 'projects', 'pieces', 'memos', 'notes', 'routines', 'maybe', 'days')
+
+
+def t_recheck(b):
+    """충돌 안내를 띄운 뒤 상태가 또 바뀌면, 강제 저장은 덮어쓰지 않고 최신 상태로 다시 묻는다"""
+    def other(e, r, js):  # 안내가 떠 있는 동안 다른 탭이 편집권을 가져가 고치고 돌려줌
+        a = e.tab('#today', False); a.evaluate('__T.force()'); a.wait_for_function('__T.editor'); r.wait_for_function('!__T.editor'); idle(a)
+        mutate(a, js); takeover(a, r)
+
+    def force(r): r.click('[data-act=sheet-force]'); idle(r)
+
+    for n, c in CASES.items():
+        again = '05:40' if n == '기상 시각' else '또 바뀜'
+        if c[3]:
+            e, a, r = pair(b); want = opened(r, n); mutate(a, c[3]); takeover(a, r); submit(r); other(e, r, AGAIN(c[3])); before = ls(r, KEY); force(r); t = cf(r)
+            check(f'E17 {n}: 안내 뒤 또 수정 → 덮지 않고 최신 값으로 다시 확인, 입력 유지', ls(r, KEY) == before and again in t and inp(r, n) == want, t)
+            if t: force(r)
+            check(f'E17 {n}: 다시 확인한 뒤 강제 저장 → 저장됨', c[5](stored(r)) == want and not is_open(r)); e.close()
+        if c[3] and c[4] and n != '목표 고르기':
+            e, a, r = pair(b); want = opened(r, n); mutate(a, c[3]); takeover(a, r); submit(r); other(e, r, c[4]); before = ls(r, KEY); force(r); t = cf(r)
+            check(f'E18 {n}: 안내 뒤 삭제 → 되살리지 않고 삭제됐다고 다시 확인, 입력 유지', ls(r, KEY) == before and inp(r, n) == want and '삭제' in t, t)
+            if t: force(r)
+            check(f'E18 {n}: 다시 확인한 뒤 강제 저장 → 저장됨', c[5](stored(r)) == want and not is_open(r)); e.close()
+        if c[4]:
+            e, a, r = pair(b); want = opened(r, n); bak = {k: v for k, v in stored(r).items() if k in LISTS}; mutate(a, c[4]); takeover(a, r); submit(r)
+            other(e, r, 'Object.assign(__T.S,%s)%s' % (json.dumps(bak, ensure_ascii=False), ';' + AGAIN(c[3]) if c[3] else '')); before = ls(r, KEY); force(r); t = cf(r)
+            check(f'E19 {n}: 삭제 안내 뒤 복원(+수정) → 덮지 않고 최신 값으로 다시 확인, 입력 유지', ls(r, KEY) == before and inp(r, n) == want and (again in t or not c[3] and bool(t)), t)
+            if t: force(r)
+            o = stored(r); check(f'E19 {n}: 다시 확인한 뒤 강제 저장 → 저장되고 중복 없음', c[5](o) == want and all(len(o[k]) == len(bak[k]) for k in LISTS) and not is_open(r)); e.close()
+    # 열 때와 똑같이 복원돼도 안내한 상태(삭제됨)와 다르므로 한 번 더 묻는다
+    e, a, r = pair(b); opened(r, '메모'); bak = stored(r)['memos']; mutate(a, RM('memos', 'm1')); takeover(a, r); submit(r); other(e, r, '__T.S.memos=' + json.dumps(bak)); force(r)
+    check('E20 원래 내용 그대로 복원 → 빈 안내가 아니라 이유를 알리고 다시 확인', '다시' in cf(r) and '같은 내용' in cf(r) and memo(r) == '원래 메모', cf(r)); e.close()
+    # 편집권이 그대로인 채 저장소만 바뀐 경우(예전 버전 탭), 연속 변경
+    e, a, r = pair(b); opened(r, '메모'); mutate(a, F('memos', 'm1') + ".body='상대'"); takeover(a, r); submit(r)
+    for i in (1, 2, 3):
+        r.evaluate("([k,v])=>{const o=JSON.parse(localStorage.getItem(k));o.memos[0].body=v;localStorage.setItem(k,JSON.stringify(o))}", [KEY, f'변경{i}']); force(r)
+        check(f'E21 연속 변경 {i}회째: 매번 최신 값으로 다시 확인', memo(r) == f'변경{i}' and f'변경{i}' in cf(r) and inp(r, '메모') == MINE, cf(r))
+    r.evaluate("([k])=>{const o=JSON.parse(localStorage.getItem(k));o.tasks[0].title='딴 변경';localStorage.setItem(k,JSON.stringify(o))}", [KEY]); force(r)
+    check('E21 상관없는 기록만 바뀌면 다시 묻지 않고 저장, 둘 다 남음', memo(r) == MINE and stored(r)['tasks'][0]['title'] == '딴 변경' and not is_open(r), cf(r)); e.close()
+
+
+def memo(p): return stored(p)['memos'][0]['body']
+
+
 def t_mixed(b):
     for lease in (False, True):
         m = '임대' if lease else '잠금'
@@ -141,4 +187,4 @@ def t_timer_log(b):
         e.close()
 
 
-if __name__ == '__main__': main((t_transfer, t_conflict, t_deleted, t_mixed, t_timer_log))
+if __name__ == '__main__': main((t_transfer, t_conflict, t_deleted, t_recheck, t_mixed, t_timer_log))
