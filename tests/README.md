@@ -4,16 +4,20 @@
 
 준비: Node.js와 Python의 Playwright, Chrome 또는 Chromium. 경로가 다르면 `CHROME=/경로/chrome`, 전역 설치한 Node Playwright는 `NODE_PATH=$(npm root -g)`.
 
-    sh tests/run_all.sh            # 전부 (약 4분). 마지막에 묶음별 결과
+    sh tests/run_all.sh            # 전부 (약 5분). 마지막에 묶음별 결과
     sh tests/run_all.sh 다른.html  # 다른 버전 검사
 
 | 파일 | 내용 |
 |---|---|
-| `run.js` | 기본 55개: 여러 탭, 저장 실패, 보관본, 백업, 클라우드 용량 |
+| `run.js` | 기본 52개: 여러 탭, 저장 실패, 보관본, 백업, 클라우드 용량 |
 | `reg.js` | 회귀 R1~R12. `node reg.js ../index.html R2`처럼 하나만 실행 가능 |
 | `tab_guard.py` | 보기 전용 탭의 메모·할 일 입력 보호, 편집권 상실 처리, 임대 만료 |
 | `edit_sheets.py` | 수정 창 15종 × 편집권 이전·다른 탭의 수정·삭제 |
 | `edit-transfer.js`, `PR4-memo-test.js` | 수정 창 저장 누락·메모 초안 덮어쓰기 재현(고친 뒤 통과) |
+| `migrate.js` | 통계·학습 노트·나의 기준 제거: 메모 이전(중복·삭제·백업·보관본·두 기기 동기화), 대용량·한도 초과 보류·백업 실패(M9·M10), 메뉴 5개, 320px 넘침 |
+| `manual-sync.js` | 수동 모드: 누르기 전 클라우드 읽기·쓰기 0회(다시 열기, 데이터 이전, 첫 로그인, 실패 뒤), 자동 모드 유지 |
+| `inbox-daily.js` | 미분류 등록·분류(목적지 8곳)·되돌리기·저장 실패, 카테고리, 데일리 그룹·건너뛰기·일시 중지, 백업·동기화·예전 기록 호환 |
+| `fixtures/old-2027010205.json` | 이전 버전 앱이 저장·동기화·내보낸 모양의 가짜 데이터 (`migrate.js`가 사용) |
 | `PR4-repro.js` | 출력 비교용 진단. 합격 판정이 없어 `run_all.sh`에는 넣지 않음 |
 
 ## R2의 기대값

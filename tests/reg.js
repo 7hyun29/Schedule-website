@@ -204,19 +204,19 @@ if(run('R6')){sec('R6','편집권 변경 시 입력 창 보호');
   ok(JSON.stringify(await goals(B))===JSON.stringify(before),'R6 제출이 저장되지 않음');
   ok(errs.length===0,'R6 페이지 오류 없음 '+errs.join('|'));await ctx.close();
 }
-/* R7 seedTips는 편집 권한을 얻은 뒤에만 */
-if(run('R7')){sec('R7','처음 안내 노트 추가 시점');
+/* R7 예전 노트를 메모로 옮겨 저장하는 것은 편집 권한을 얻은 뒤에만 */
+if(run('R7')){sec('R7','이전 저장 시점');
   const errs=[];const ctx=await ctxFor(browser);await ctx.addInitScript(FAIL);
   const A=await open(ctx,errs);
-  // 안내 노트가 아직 없는 기록(예전 버전 기록 흉내)
-  await A.evaluate(k=>{const o=JSON.parse(localStorage.getItem(k));o.notes=o.notes.filter(n=>n.id!=='tip-feynman');o.settings.seeded=[];localStorage.setItem(k,JSON.stringify(o))},KEY);
+  // 예전 버전이 저장한 기록 흉내: moved가 없고 직접 쓴 노트가 있다
+  await A.evaluate(k=>{const o=JSON.parse(localStorage.getItem(k));delete o.moved;o.notes=[{id:'n1',sec:'ns1',title:'직접 쓴 팁',body:'내용',link:'',pin:false,updated:''}];localStorage.setItem(k,JSON.stringify(o))},KEY);
   const B=await open(ctx,errs);await sleep(800);
   ok(await ro(B),'R7 B는 보기 전용');
   ok(await B.evaluate(()=>window.__kw||0)===0,'R7 보기 전용 탭은 시작할 때 저장하지 않음');
-  ok(await B.evaluate(k=>!JSON.parse(localStorage.getItem(k)).notes.some(n=>n.id==='tip-feynman'),KEY),'R7 보기 전용 탭은 안내 노트를 넣지 않음');
+  ok(await B.evaluate(k=>!JSON.parse(localStorage.getItem(k)).moved,KEY),'R7 보기 전용 탭은 이전 결과를 저장하지 않음');
   await A.close();
   ok(await waitFor(async()=>!(await ro(B)),4000),'R7 A를 닫으면 B가 편집 탭');
-  ok(await waitFor(()=>B.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes.filter(n=>n.id==='tip-feynman').length===1,KEY),3000),'R7 편집 탭이 된 뒤 안내 노트를 한 번만 넣음');
+  ok(await waitFor(()=>B.evaluate(k=>(JSON.parse(localStorage.getItem(k)).memos||[]).filter(m=>m.title==='직접 쓴 팁').length===1,KEY),3000),'R7 편집 탭이 된 뒤 메모로 한 번만 옮김');
   ok(errs.length===0,'R7 페이지 오류 없음 '+errs.join('|'));await ctx.close();
 }
 /* R8·R9 자동 보관본 직렬화, 실패 처리, before-shrink 우선 보호 */
@@ -296,6 +296,7 @@ if(run('R12')){sec('R12','iOS 백업 내보내기 (모의)');
     navigator.canShare=d=>!!(d&&d.files&&d.files.length);
     navigator.share=d=>{const f=d.files[0];return f.text().then(t=>{window.__shared={name:f.name,type:f.type,len:t.length,json:(()=>{try{JSON.parse(t);return true}catch(e){return false}})()};if(window.__cancel){const e=new DOMException('cancel','AbortError');throw e}})}});
   const A=await open(ctx,errs);
+  await addGoal(A,'백업할 목표');await sleep(200);
   await A.evaluate(()=>{window.__cancel=true});
   await A.click('#alerts [data-act="export-file"]');await sleep(500);
   ok(await A.evaluate(()=>!!window.__shared),'R12 iPhone에서는 공유 시트(파일에 저장)로 내보냄');
