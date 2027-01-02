@@ -1,4 +1,4 @@
-"""수정 창 15종: 창을 연 뒤 편집권이 바뀌거나 다른 탭이 같은 기록을 고치고 지워도 입력이 사라지지 않고,
+"""수정 창 12종: 창을 연 뒤 편집권이 바뀌거나 다른 탭이 같은 기록을 고치고 지워도 입력이 사라지지 않고,
 저장했다고 안내한 것은 실제로 저장돼 있어야 한다.   실행: python3 tests/edit_sheets.py [index.html 경로]"""
 import json
 from tab_guard import Env, check, idle, ls, stored, toast, KEY, main
@@ -8,7 +8,6 @@ SEED = {'v': 1, 'settings': {'focus': 25, 'rest': 5, 'seeded': ['feynman']},
         'projects': [{'id': 'p1', 'name': '원래 프로젝트', 'tags': [], 'due': '', 'progress': 10, 'note': '', 'subs': [{'id': 's1', 'text': '원래 세부', 'done': True}]}],
         'pieces': [{'id': 'q1', 'title': '원래 곡', 'composer': '', 'section': '', 'logs': [], 'subs': []}],
         'memos': [{'id': 'm1', 'title': '', 'body': '원래 메모', 'pin': False, 'created': '', 'updated': ''}],
-        'notes': [{'id': 'n1', 'sec': 'ns7', 'title': '원래 팁', 'body': '', 'link': '', 'pin': False, 'updated': ''}],
         'routines': [{'id': 'r1', 'title': '원래 데일리', 'kind': 'learn', 'note': '', 'link': '', 'days': []}],
         'maybe': [{'id': 'b1', 'title': '원래 되면', 'cat': 'prod', 'done': False, 'doneAt': '', 'subs': []}],
         'days': [{'id': '2027-01-01', 'wake': '', 'blocks': [], 'goals': [{'id': 'g1', 'title': '원래 목표', 'cat': 'prod', 'ref': {'type': 'custom', 'id': 'g1'}, 'done': False, 'subs': []}]}],
@@ -24,14 +23,11 @@ CASES = {
     '연습곡': ('edit-piece', {'id': 'q1'}, '#f-ptitle', F('pieces', 'q1') + ".title='상대'", RM('pieces', 'q1'), get('pieces', 'q1', 'title')),
     '연습 기록': ('add-log', {'id': 'q1'}, '#f-ltext', None, RM('pieces', 'q1'), lambda o: next((q['logs'][0]['text'] for q in o['pieces'] if q['logs']), None)),
     '메모': ('memo-edit', {'id': 'm1'}, '#mm-body', F('memos', 'm1') + ".body='상대'", RM('memos', 'm1'), get('memos', 'm1', 'body')),
-    '팁': ('nt-edit', {'id': 'n1'}, '#nt-title', F('notes', 'n1') + ".title='상대'", RM('notes', 'n1'), get('notes', 'n1', 'title')),
-    '목차': ('nt-secs', {}, '#nt-secs', "__T.S.noteSecs[0].title='상대'", None, lambda o: '\n'.join(x['title'] for x in o['noteSecs'])),
     '데일리': ('rt-edit', {'id': 'r1'}, '#rt-title', F('routines', 'r1') + ".title='상대'", RM('routines', 'r1'), get('routines', 'r1', 'title')),
     '목표 세부': ('goal-detail', {'id': 'g1', 'date': '2027-01-01'}, '#gd-title', D + ".goals[0].title='상대'", D + '.goals=[]', lambda o: next((g['title'] for d in o['days'] for g in d['goals'] if g['id'] == 'g1'), None)),
     '프로젝트 세부 목표': ('proj-subs', {'id': 'p1'}, '#ps-subs', F('projects', 'p1') + ".subs=[{id:'z',text:'상대',done:false}]", RM('projects', 'p1'), lambda o: next(('\n'.join(s['text'] for s in x['subs']) for x in o['projects']), None)),
     '연습곡 세부 목표': ('piece-subs', {'id': 'q1'}, '#ps-subs', F('pieces', 'q1') + ".subs=[{id:'z',text:'상대',done:false}]", RM('pieces', 'q1'), lambda o: next(('\n'.join(s['text'] for s in x['subs']) for x in o['pieces']), None)),
     '되면 하기': ('maybe-edit', {'id': 'b1'}, '#mb-title', F('maybe', 'b1') + ".title='상대'", RM('maybe', 'b1'), get('maybe', 'b1', 'title')),
-    '나의 기준': ('cp-edit', {}, '#cp-motto', "__T.S.compass.prod.motto='상대'", None, lambda o: o['compass']['prod']['motto']),
     '기상 시각': ('wake-edit', {}, None, D + ".wake='05:30'", None, lambda o: o['days'][0]['wake']),
     '목표 고르기': ('goal-pick', {'date': '2027-01-01'}, '#gp-new-w', D + ".goals.push({id:'g9',title:'상대',cat:'prod',ref:{type:'custom',id:'g9'},done:false,subs:[]})", D + '.goals=[]', lambda o: '내 입력' if any(g['title'] == '내 입력' for g in o['days'][0]['goals']) else None),
 }
@@ -91,7 +87,7 @@ def t_deleted(b):
 
 
 AGAIN = lambda js: js.replace('상대', '또 바뀜').replace('05:30', '05:40').replace("'g9'", "'g8'").replace("'z'", "'z2'")
-LISTS = ('tasks', 'projects', 'pieces', 'memos', 'notes', 'routines', 'maybe', 'days')
+LISTS = ('tasks', 'projects', 'pieces', 'memos', 'routines', 'maybe', 'days')
 
 
 def t_recheck(b):

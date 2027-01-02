@@ -12,7 +12,7 @@ const KEY='studio-log-v1';
 (async()=>{
 const srv=await server(FILE);const base='http://localhost:'+srv.address().port+'/';
 const browser=await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{}),args:['--no-sandbox']});
-const open=async(ctx,errs)=>{const p=await ctx.newPage();p.on('pageerror',e=>errs.push(e.message));await p.goto(base+'#today');await p.waitForSelector('#view *');await sleep(400);return p};
+const open=async(ctx,errs)=>{const p=await ctx.newPage();p.on('pageerror',e=>errs.push(e.message));await p.goto(base+'#today');await p.waitForSelector('#view > :not(#alerts)');await sleep(400);return p};
 const goals=async p=>p.evaluate(k=>{const o=JSON.parse(localStorage.getItem(k)||'null');return o?o.days.flatMap(d=>d.goals.map(g=>g.title)):[]},KEY);
 const shown=async p=>p.$$eval('section.panel li.goal .g-title',e=>e.map(x=>x.textContent)).catch(()=>[]);
 const addGoal=async(p,t)=>{await p.fill('section.panel [data-addgoal="prod"]',t);await p.click('section.panel [data-act="goal-add"][data-cat="prod"]');await sleep(200)};
