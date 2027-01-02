@@ -28,17 +28,20 @@ const moved=st=>(st.memos||[]).filter(m=>String(m.id).startsWith('mv-'));
 const toastT=p=>p.$eval('#toast',e=>e.hidden?'':e.textContent).catch(()=>'');
 const go=async(p,h)=>{await p.evaluate(h=>{location.hash=h},h);await sleep(250)};
 const snaps=p=>p.evaluate(()=>new Promise((res,rej)=>{const r=indexedDB.open('studio-log',1);r.onerror=()=>rej(r.error);r.onsuccess=()=>{const g=r.result.transaction('snaps').objectStore('snaps').getAll();g.onsuccess=()=>{r.result.close();res(g.result.map(x=>({reason:x.reason,str:x.str})))};g.onerror=()=>rej(g.error)}}));
-/* 이전 버전 기록이 하나도 빠지거나 바뀌지 않았는가 (새 버전이 더한 반복 회차는 허용) */
-function preserved(st,old){
+/* 이전 버전 기록이 하나도 빠지거나 바뀌지 않았는가. 노트·기준은 메모로 옮겨 가므로 원본은 보관본에서 확인한다(ORIG) */
+const ORIG=['notes','noteSecs'];
+function preserved(st,old,orig){
   const bad=[];
-  for(const k of ['tasks','series','projects','pieces','days','maybe','routines','notes','noteSecs']){
+  for(const k of ['tasks','series','projects','pieces','days','maybe','routines'].concat(orig?ORIG:[])){
     const by=Object.fromEntries((st[k]||[]).map(x=>[x.id,x]));
     for(const x of old[k]||[])if(!by[x.id]||canon(by[x.id])!==canon(x))bad.push(k+':'+x.id);
   }
-  if(canon(st.compass)!==canon(old.compass))bad.push('compass');
+  if(orig&&canon(st.compass)!==canon(old.compass))bad.push('compass');
   for(const m of old.memos)if(!(st.memos||[]).some(y=>canon(y)===canon(m)))bad.push('memo:'+m.id);
   return bad;
 }
+/* 옮긴 내용이 기록 안에 두 벌 남아 있지 않은가 (손대지 않은 기본 팁은 그대로 둔다) */
+const single=st=>st.notes.every(n=>n.id==='tip-feynman')&&!st.noteSecs.some(x=>x.title==='내가 만든 목차')&&!JSON.stringify(st.compass).includes('내가 ');
 const titles=st=>moved(st).map(m=>m.title).sort();
 // 옮겨야 하는 메모. 손대지 않은 파인만 팁은 옮기지 않는다
 const WANT_ALL=['나의 기준 · 연주','나의 기준 · 음악 작업','만든 목차의 팁','직접 쓴 팁','학습 노트 목차'].sort();
@@ -54,7 +57,8 @@ if(run('M1')){sec('M1','이전 버전 기록을 열면');
   const errs=[];const ctx=await newCtx({[KEY]:FIX.storage[KEY]});const A=await open(ctx,errs);
   const toast=await toastT(A);
   const st=await state(A);
-  ok(preserved(st,OLD).length===0,'M1 일정·프로젝트·연습곡·하루 목표·데일리·되면 하기·노트 원본·기준 원본·기존 메모 그대로 '+preserved(st,OLD).join(' '));
+  ok(preserved(st,OLD).length===0,'M1 일정·프로젝트·연습곡·하루 목표·데일리·되면 하기·기존 메모 그대로 '+preserved(st,OLD).join(' '));
+  ok(single(st),'M1 옮긴 내용은 메모 한 벌만 (원본과 중복 저장 안 함)');
   ok(canon(titles(st))===canon(WANT_ALL)&&st.memos.length===OLD.memos.length+5,'M1 직접 쓴 내용 5건을 메모로 옮김: '+titles(st).join(', '));
   ok(!st.memos.some(m=>/파인만/.test(m.title)),'M1 손대지 않은 기본 팁은 옮기지 않음');
   const n1=N1(st),piano=moved(st).find(m=>m.title==='나의 기준 · 연주'),prod=moved(st).find(m=>m.title==='나의 기준 · 음악 작업'),secs=moved(st).find(m=>m.title==='학습 노트 목차');
@@ -85,7 +89,7 @@ if(run('M1')){sec('M1','이전 버전 기록을 열면');
   let s3=await state(A);
   ok(!s3.memos.some(m=>m.id===n1.id),'M3 지운 메모를 다시 만들지 않음');
   ok(s3.memos.filter(m=>m.title==='나의 기준 · 음악 작업').length===1&&s3.memos.find(m=>m.id===prod.id).body==='고쳐 쓴 기준','M3 고친 메모 유지, 옛 내용 사본 없음');
-  ok(s3.notes.some(n=>n.id==='n1'),'M3 메모를 지워도 노트 원본은 데이터에 남음');
+  ok((await snaps(A)).some(x=>x.reason==='before-move'&&JSON.parse(x.str).notes.some(n=>n.id==='n1')),'M3 메모를 지워도 노트 원본은 자동 보관본에 남음');
 
   /* M4 이전 전 보관본으로 되살리기 */
   sec('M4','자동 보관본 복구');
@@ -116,7 +120,7 @@ if(run('M5')){sec('M5','JSON 백업');
   ok(st2.memos.length===st.memos.length&&noDup(st2),'M5 같은 백업을 다시 불러와도 중복 없음');
   await delMemo(A,N1(st2).id);await go(A,'today');
   const exp=await exportJson(A);
-  ok(exp.app==='studio-log'&&exp.v===1&&['tasks','projects','pieces','notes','noteSecs','compass','memos'].every(k=>k in exp)&&exp.moved.length===5,'M5 새 백업도 같은 형식(v1) + 원본 항목 포함 + 이전 표시');
+  ok(exp.app==='studio-log'&&exp.v===1&&['tasks','projects','pieces','notes','noteSecs','compass','memos'].every(k=>k in exp)&&exp.moved.length===5,'M5 새 백업도 같은 형식(v1)·같은 항목 이름 + 이전 표시');
   const ctx2=await newCtx(null);const B=await open(ctx2,errs);
   await importJson(B,exp);const sb=await state(B);
   ok(preserved(sb,OLD).length===0&&sb.memos.length===st2.memos.length-1&&!N1(sb),'M5 새 백업 불러오기: 지운 메모는 되살아나지 않음');
@@ -140,9 +144,8 @@ if(run('M6')){sec('M6','두 기기 동기화');
   const errs=[];const cloud=newCloud();
   const A=await device(cloud,errs);
   ok(!(await asks(A.p)),'M6a 업그레이드한 기기: “어느 기록” 질문 없음');
-  // 업그레이드만 하고 바꾼 것이 없으면 클라우드는 그대로 둔다(기존 동작). 각 기기가 같은 메모를 만든다.
   await syncNow(A.p);
-  ok(cloud.writes===0&&canon(cdata(cloud))===canon(JSON.parse(FIX.cloud.data)),'M6a 바꾼 것이 없으면 클라우드 문서는 그대로');
+  {const c0=cdata(cloud);ok(single(c0)&&noDup(c0)&&canon(titles(c0))===canon(WANT_ALL),'M6a 업그레이드한 내용이 클라우드에도 한 벌로 올라감')}
   await go(A.p,'memo');await A.p.fill('#mm-new','업그레이드 뒤 새 메모');await A.p.click('#mm-quick button');await sleep(300);await go(A.p,'today');await syncNow(A.p);
   let c=cdata(cloud),s=await state(A.p);
   ok(canon(titles(c))===canon(WANT_ALL)&&noDup(c)&&noDup(s)&&c.memos.length===OLD.memos.length+6&&preserved(c,OLD).length===0,'M6a 바꾼 뒤 올리면 클라우드에 기록 보존 + 메모 한 벌 '+preserved(c,OLD).join(' '));
@@ -178,6 +181,97 @@ if(run('M6')){sec('M6','두 기기 동기화');
   ok(n1.length===1&&/안 올림/.test(n1[0].body)&&noDup(cf)&&noDup(await state(F.p)),'M6f 올리지 못한 노트 수정도 메모로 옮겨 올림');
   await F.ctx.close();
   ok(errs.length===0,'M6 페이지 오류 없음 '+errs.join('|'));
+}
+
+/* ---------- M9 대용량 ---------- */
+const MAX=1048576-4096;
+/* 크기를 맞춘 이전 버전 데이터: 노트 n개, 클라우드 문서가 target 바이트 */
+function bigSet(n,target,extra){
+  const c=JSON.parse(FIX.cloud.data);Object.assign(c,extra||{});
+  c.notes=[...Array(n)].map((_,i)=>({id:'big'+i,sec:'ns1',title:'긴 노트 '+i,body:'노트'+i+' ',link:'',pin:false,updated:'2026-12-01T00:00:00.000Z'}));
+  let left=target-Buffer.byteLength(JSON.stringify(c)),per=Math.floor(left/n/3);
+  c.notes.forEach(x=>{x.body+='가'.repeat(per)});left=target-Buffer.byteLength(JSON.stringify(c));c.notes[0].body+='a'.repeat(left);
+  const l=clone(OLD);Object.assign(l,extra||{},{notes:c.notes});
+  const b=JSON.parse(FIX.storage['studio-log-sync-base']);Object.assign(b,extra||{},{notes:c.notes});
+  return {cloud:{doc:{data:JSON.stringify(c),updatedAt:FIX.cloud.updatedAt},version:1,writes:0},items:Object.assign({},FIX.storage,{[KEY]:JSON.stringify(l),'studio-log-sync-base':JSON.stringify(b)}),notes:c.notes,local:l};
+}
+const size=c=>Buffer.byteLength(c.doc.data);
+const alerts=p=>p.$eval('#alerts',e=>e.textContent);
+const bodies=(st,notes)=>notes.every(n=>st.memos.filter(m=>m.title===n.title&&m.body==='[학습 노트 · 작곡·편곡]\n'+n.body.trim()).length===1);
+const addMemo=async(p,t)=>{await go(p,'memo');await p.fill('#mm-new',t);await p.click('#mm-quick button');await sleep(400);await go(p,'today')};
+if(run('M9')){sec('M9','대용량 이전');
+  const errs=[];
+  // 검토에서 나온 상황: 긴 노트 10개, 534 KiB
+  const s1=bigSet(10,534*1024),before=size(s1.cloud);
+  const A=await device(s1.cloud,errs,s1.items);await addMemo(A.p,'대용량 뒤 새 메모');await syncNow(A.p);
+  let c=cdata(s1.cloud),st=await state(A.p);
+  ok(size(s1.cloud)<before+8*1024,'M9a 이전 뒤에도 크기가 거의 같음 ('+Math.round(before/1024)+' → '+Math.round(size(s1.cloud)/1024)+' KiB)');
+  ok(c.memos.some(m=>m.body.includes('대용량 뒤 새 메모')||m.title.includes('대용량 뒤 새 메모'))&&!/한도/.test(await alerts(A.p)),'M9a 새로 쓴 메모가 클라우드에 올라감');
+  ok(bodies(c,s1.notes)&&bodies(st,s1.notes)&&c.notes.length===0&&noDup(c),'M9a 긴 노트 10개 내용이 글자 하나 안 빠지고 메모 한 벌씩');
+  const B=await device(s1.cloud,errs,s1.items);await syncNow(B.p);
+  ok(bodies(cdata(s1.cloud),s1.notes)&&noDup(cdata(s1.cloud))&&noDup(await state(B.p))&&size(s1.cloud)<before+8*1024,'M9a 두 번째 기기를 업그레이드해도 중복·용량 증가 없음');
+  const sn=(await snaps(A.p)).filter(x=>x.reason==='before-move');
+  ok(sn.length===1&&preserved(JSON.parse(sn[0].str),s1.local,true).length===0,'M9a 원본 전체가 자동 보관본에 있음');
+  await A.ctx.close();await B.ctx.close();
+
+  // 한도 바로 아래: 옮기면 넘는다 → 보류
+  const filler={id:'fill',title:'지워도 되는 메모',body:'b'.repeat(20000),pin:false,created:'2026-12-01T00:00:00.000Z',updated:'2026-12-01T00:00:00.000Z'};
+  const s2=bigSet(20,MAX-700,{memos:OLD.memos.concat([filler])});
+  const C=await device(s2.cloud,errs,s2.items);st=await state(C.p);
+  ok(/메모로 옮기기 보류/.test(await alerts(C.p))&&/한도/.test(await alerts(C.p)),'M9b 옮기면 한도를 넘으면 보류하고 안내: '+(await alerts(C.p)).replace(/\s+/g,' ').slice(0,110));
+  ok(preserved(st,s2.local,true).length===0&&moved(st).length===0,'M9b 보류 중에는 원본이 기록에 그대로, 메모 사본 없음');
+  await addMemo(C.p,'보류 중 메모');await syncNow(C.p);
+  ok(cdata(s2.cloud).memos.some(m=>(m.title+m.body).includes('보류 중 메모'))&&cdata(s2.cloud).notes.length===20,'M9b 보류 중에도 원래 되던 동기화가 계속 됨');
+  // 한도에 가까운 클라우드에 새 기기로 로그인
+  const N=await device(s2.cloud,errs,null);st=await state(N.p);
+  ok(!(await asks(N.p))&&st.notes.length===20&&/보류/.test(await alerts(N.p)),'M9b 새 기기로 받아도 원본 그대로 보류');
+  await N.ctx.close();
+  const held=await exportJson(C.p);ok(held.notes.length===20,'M9b 보류 중 JSON 백업에 원본 포함');
+  await delMemo(C.p,'fill');await C.p.click('#alerts [data-act="move-retry"]');await sleep(1500);st=await state(C.p);
+  ok(bodies(st,s2.notes)&&st.notes.length===0&&!/보류/.test(await alerts(C.p)),'M9b 공간을 비우고 [다시 시도]하면 옮겨짐');
+  await syncNow(C.p);
+  ok(size(s2.cloud)<=MAX&&bodies(cdata(s2.cloud),s2.notes)&&noDup(cdata(s2.cloud)),'M9b 옮긴 뒤 클라우드에도 올라감 ('+Math.round(size(s2.cloud)/1024)+' KiB)');
+  await C.ctx.close();
+
+  // 한 기기는 옮겼고 다른 기기는 보류 중인 채로 섞여도 안전
+  const s3=bigSet(20,MAX-700,{memos:OLD.memos.concat([filler])});
+  const P=await device(s3.cloud,errs,s3.items),Q=await device(s3.cloud,errs,s3.items);
+  await delMemo(P.p,'fill');await P.p.click('#alerts [data-act="move-retry"]');await sleep(1200);await go(P.p,'today');await syncNow(P.p);
+  await addMemo(Q.p,'보류 기기 메모');await syncNow(Q.p);await sleep(1000);await syncNow(Q.p);
+  st=await state(Q.p);c=cdata(s3.cloud);
+  ok([st,c].every(x=>bodies(x,s3.notes)&&noDup(x)&&x.notes.length===0&&x.memos.some(m=>(m.title+m.body).includes('보류 기기 메모'))),'M9c 보류 중이던 기기도 합쳐지면 메모 한 벌, 자기 변경 유지');
+  await P.ctx.close();await Q.ctx.close();
+
+  // 클라우드의 옛 기록(예전 기기가 올림)을 이 기기가 합칠 때
+  ok(errs.length===0,'M9 페이지 오류 없음 '+errs.join('|'));
+}
+
+/* ---------- M10 백업·저장 실패 ---------- */
+if(run('M10')){sec('M10','원본 백업 실패·저장 실패');
+  const errs=[];
+  let ctx=await newCtx({[KEY]:FIX.storage[KEY]});
+  await ctx.addInitScript(()=>{const o=IDBObjectStore.prototype.add;IDBObjectStore.prototype.add=function(){if(!sessionStorage.getItem('idbOk'))throw new DOMException('full','QuotaExceededError');return o.apply(this,arguments)}});
+  let A=await open(ctx,errs);let st=await state(A);
+  ok(preserved(st,OLD,true).length===0&&moved(st).length===0&&/보관하지 못했어요/.test(await alerts(A)),'M10a 원본을 보관하지 못하면 옮기지 않고 안내');
+  await A.click('#alerts [data-act="move-retry"]');await sleep(500);ok(moved(await state(A)).length===0,'M10a 다시 시도해도 보관 못 하면 그대로');
+  const [d]=await Promise.all([A.waitForEvent('download'),A.click('#alerts [data-act="export-file"]')]);const file=JSON.parse(fs.readFileSync(await d.path(),'utf8'));await sleep(800);st=await state(A);
+  ok(preserved(file,OLD,true).length===0&&canon(titles(st))===canon(WANT_ALL)&&single(st),'M10a JSON으로 원본을 내보내면 이어서 옮김 (파일에 원본 전체)');
+  await ctx.close();
+
+  ctx=await newCtx({[KEY]:FIX.storage[KEY]});
+  await ctx.addInitScript(k=>{const o=Storage.prototype.setItem;Storage.prototype.setItem=function(x,v){if(x===k&&!sessionStorage.getItem('ok')&&/"mv-/.test(v))throw new DOMException('q','QuotaExceededError');return o.apply(this,arguments)}},KEY);
+  A=await open(ctx,errs);st=await state(A);
+  ok(preserved(st,OLD,true).length===0&&moved(st).length===0&&/저장 공간이 부족/.test(await alerts(A))&&!/저장 실패/.test(await alerts(A)),'M10b 옮긴 기록을 저장하지 못하면 옮기기 전으로 되돌리고 보류');
+  await A.evaluate(()=>sessionStorage.setItem('ok','1'));await A.click('#alerts [data-act="move-retry"]');await sleep(700);st=await state(A);
+  ok(canon(titles(st))===canon(WANT_ALL)&&single(st)&&(await snaps(A)).filter(x=>x.reason==='before-move').length===1,'M10b 공간이 생긴 뒤 다시 시도하면 옮겨지고 원본 보관본은 하나');
+  // 보관본이 10개를 넘겨도 원본은 남는다
+  for(let i=0;i<14;i++){await importJson(A,Object.assign(clone(FIX.backup),{notes:[],noteSecs:[],compass:{},moved:[],curDay:'2026-12-'+String(10+i)}))}
+  const sn=await snaps(A);
+  ok(sn.length<=10&&sn.some(x=>x.reason==='before-move'&&x.str===FIX.storage[KEY]),'M10c 보관본이 계속 쌓여도 메뉴 정리 전 원본은 지워지지 않음 ('+sn.length+'개)');
+  // 예전 백업 불러오기 → 되돌리기
+  const prev=await state(A);await importJson(A,FIX.backup);await A.click('#toast [data-act="undo"]');await sleep(700);st=await state(A);
+  ok(canon(st.memos)===canon(prev.memos)&&single(st),'M10d 예전 백업을 불러온 뒤 [되돌리기]하면 불러오기 전 상태');
+  ok(errs.length===0,'M10 페이지 오류 없음 '+errs.join('|'));await ctx.close();
 }
 
 /* ---------- M7 메뉴와 제거된 화면 ---------- */
@@ -240,6 +334,18 @@ if(run('M8')){sec('M8','320px 넘침');
     await A.evaluate(t=>{document.getElementById('btn-sync').textContent=t},t);await check('머리글 '+t);
     await A.evaluate(()=>{const p=document.getElementById('pill');p.classList.add('on');p.textContent='1:02:03'});await check('머리글+타이머 '+t);
     await A.evaluate(()=>document.getElementById('pill').classList.remove('on'));
+  }
+  { // 기록이 하나도 없는 처음 상태
+    const cx=await newCtx(null,{viewport:{width:320,height:640}});const p=await open(cx,errs);
+    await p.evaluate(k=>{const q=JSON.parse(localStorage.getItem(k));for(const n of ['tasks','projects','pieces','memos','days','maybe','routines'])q[n]=[];localStorage.setItem(k,JSON.stringify(q))},KEY);await p.reload();await sleep(700);
+    const w=[];for(const v of ['today','calendar','studio','piano','memo']){await go(p,v);for(const t of v==='today'?['goals','daily','maybe','sched']:['']){if(t){await p.click('#tt-'+t);await sleep(100)}const x=await p.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);if(x>0)w.push(v+'/'+t+' +'+x)}}
+    ok(w.length===0,'M8 기록이 비어 있을 때도 320px 넘침 없음 '+w.join(' '));await cx.close();
+  }
+  for(const d of ['2027-01-02','2026-12-30'])for(const wake of ['07:30','']){ // 가장 긴 날짜까지
+    const q=clone(o);q.curDay=d;q.days=[{id:d,wake,blocks:[],goals:[]}];
+    const cx=await newCtx({[KEY]:JSON.stringify(q)},{viewport:{width:320,height:640}});const p=await open(cx,errs);
+    const r=await p.evaluate(()=>{const h=document.querySelector('.tc-head h1'),g=document.createRange();g.selectNodeContents(h);return {t:h.textContent,lines:g.getClientRects().length,over:document.documentElement.scrollWidth>document.documentElement.clientWidth}});
+    ok(r.lines===1&&!r.over,'M8 320px 오늘 날짜가 한 줄: '+r.t+(wake?'':' (기상 기록 전)'));await cx.close();
   }
   let sheets=0;
   for(const [v,s] of [['today','#btn-prefs'],['today','#btn-backup'],['today','#btn-sync'],['studio','[data-act="new-proj"]'],['studio','[data-act="edit-proj"]'],['piano','[data-act="new-piece"]'],['piano','[data-act="edit-piece"]'],['calendar','[data-act="new-task"]'],['memo','[data-act="memo-edit"]']]){

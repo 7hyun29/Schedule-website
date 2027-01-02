@@ -120,8 +120,8 @@ main{max-width:1160px;margin:0 auto;padding:24px 20px 56px}
 .strip .dn{font:600 15px/1 var(--f-num)}
 .strip .is-today{border-color:var(--acc);background:var(--acc);color:var(--on-acc)}
 .strip .is-today .wd{color:rgba(255,255,255,.92)}
-.tc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
-.tc-head h1{font-size:21px;font-weight:700;letter-spacing:-.02em}
+.tc-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 10px;margin-bottom:10px}
+.tc-head h1{white-space:nowrap;font-size:21px;font-weight:700;letter-spacing:-.02em}
 .tc-wake{flex:none;font-size:12px;color:var(--piano-ink);border:1px solid #f6cfc0;border-radius:99px;padding:4px 11px;background:var(--piano-wash)}
 .tc-wake b{font-weight:600}
 .tc-btns{display:flex;gap:6px;flex:none}
@@ -589,6 +589,7 @@ button.g-main:hover{background:var(--hover)}
 /* 좁은 휴대폰(320px 등): 상단 줄이 화면 밖으로 나가지 않게 */
 @media (max-width:480px){.top-in:has(.pill-timer.on) .brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 @media (max-width:380px){
+  #view .btn{white-space:normal;max-width:100%}
   .top-in{padding:0 10px;gap:8px}
   .top-tools{gap:5px}
   .top-tools .btn.sm{padding:0 7px;font-size:12px}
@@ -784,11 +785,11 @@ function cleanDates(a){
   return out.length>SKIP_MAX?out.slice(out.length-SKIP_MAX):out;
 }
 /* ---------- 예전 학습 노트·나의 기준 (화면은 없앰) ----------
-   원본(notes, noteSecs, compass)은 데이터에 그대로 두고, 직접 쓴 내용만 메모로 옮긴다.
-   - 앱이 넣어 둔 기본 문구(기준 초안, 손대지 않은 파인만 팁, 기본 목차 이름)는 옮기지 않는다.
+   직접 쓴 내용을 메모로 '옮긴다'. 같은 내용을 두 벌 두지 않는다(용량이 두 배가 되어 클라우드 한도를 넘지 않게).
+   - 옮기기 전 원문은 startMove()가 자동 보관본에 저장하고, 저장된 것을 확인한 뒤에만 옮긴다.
+   - 앱이 넣어 둔 기본 문구(기준 초안, 손대지 않은 파인만 팁, 기본 목차 이름)는 옮기지 않고 그대로 둔다.
    - 메모 id는 'mv-출처-내용지문'. 같은 내용은 어느 기기에서 옮겨도 같은 id라 두 번 생기지 않는다.
-     옮긴 id는 moved에 남겨서, 사용자가 메모를 지우면 다시 만들지 않는다.
-   normalize() 끝에서 부르므로 저장된 기록·JSON 백업·보관본·클라우드 기록에 똑같이 적용된다. */
+     옮긴 id는 moved에 남겨서, 사용자가 메모를 지우면 다시 만들지 않는다. */
 var NOTE_SECS_DEFAULT=['작곡·편곡','믹싱·마스터링','사운드 디자인','연주 연습법','영어 회화','교양 학습','공부 방법 (집중·기억)'];
 var OLD_SEC_NAMES=NOTE_SECS_DEFAULT.concat(['피아노 연습법']); /* 예전 기본 이름도 사용자가 쓴 것이 아니다 */
 var OLD_TIP='1p3nue9.cz'; /* 예전 버전이 넣어 둔 '파인만 기법 4단계' 원문의 지문(제목+내용+링크) */
@@ -822,8 +823,9 @@ function tidyText(v){return String(v==null?'':v).replace(/\r\n?/g,'\n').trim()}
 function tidyLines(v){return tidyText(v).split('\n').map(function(x){return x.trim()}).filter(Boolean).join('\n')}
 /* 옮긴 메모인데 제목·내용을 아직 고치지 않았는가 */
 function untouchedMoved(m){var id=String(m.id);return id.indexOf('mv-')===0&&id.slice(id.lastIndexOf('-')+1)===fingerprint(m.title+'\n'+m.body)}
+/* b를 직접 바꾼다. 옮긴(옮길) 것이 있으면 true */
 function moveOld(b){
-  var seen=Object.create(null),mine=Object.create(null);
+  var hit=false,seen=Object.create(null),mine=Object.create(null);
   b.moved.forEach(function(x){seen[x]=1});b.memos.forEach(function(m){mine[m.id]=1});
   function put(key,title,body,at,pin){
     title=tidyText(title).slice(0,200);body=tidyText(body).slice(0,50000);
@@ -832,26 +834,39 @@ function moveOld(b){
     seen[id]=1;b.moved.push(id);
     if(!mine[id]){mine[id]=1;b.memos.push({id:id,title:title,body:body,pin:!!pin,created:at,updated:at})}
   }
-  b.notes.forEach(function(n){
+  b.notes=b.notes.filter(function(n){
     var title=tidyText(n.title),body=tidyText(n.body),link=tidyText(n.link);
-    if(n.id==='tip-feynman'&&fingerprint(title+'\n'+body+'\n'+link)===OLD_TIP)return;
+    if(n.id==='tip-feynman'&&fingerprint(title+'\n'+body+'\n'+link)===OLD_TIP)return true;
     var sec=find(b.noteSecs,n.sec);
     put('note-'+n.id,title,'[학습 노트 · '+(sec?sec.title:'목차 없음')+']'+(body?'\n'+body:'')+(link?'\n\n자료 링크: '+link:''),n.updated,n.pin);
+    hit=true;return false;
   });
   var secs=b.noteSecs.slice().sort(function(x,y){return x.order-y.order});
-  if(secs.some(function(x){return OLD_SEC_NAMES.indexOf(x.title)<0})) /* 직접 만든·바꾼 목차 이름 */
+  if(secs.some(function(x){return OLD_SEC_NAMES.indexOf(x.title)<0})){ /* 직접 만든·바꾼 목차 이름 */
     put('secs','학습 노트 목차',secs.map(function(x,i){return (i+1)+'. '+x.title}).join('\n'),'',false);
+    b.noteSecs=noteSecsDefault();hit=true;
+  }
   var dflt=compassDefaults();
   ['prod','piano'].forEach(function(k){
     var parts=[];
     CP_FIELDS.forEach(function(f){
       var tidy=f[0]==='principles'?tidyLines:tidyText,v=tidy(b.compass[k][f[0]]);
-      if(v&&v!==tidy(dflt[k][f[0]]))parts.push('['+f[1]+']\n'+v);
+      if(v&&v!==tidy(dflt[k][f[0]])){parts.push('['+f[1]+']\n'+v);b.compass[k][f[0]]=dflt[k][f[0]]}
     });
-    if(parts.length)put('compass-'+k,'나의 기준 · '+CP_NAMES[k],parts.join('\n\n'),'',false);
+    if(parts.length){put('compass-'+k,'나의 기준 · '+CP_NAMES[k],parts.join('\n\n'),'',false);hit=true}
   });
   b.moved.sort();
+  return hit;
 }
+/* 원래 기록은 건드리지 않고 옮긴 결과를 돌려준다. hit: 옮길 것이 있었는가 */
+function movedCopy(o){
+  var cp=isObj(o.compass)?clone(o.compass):{},d=compassDefaults();
+  ['prod','piano'].forEach(function(k){cp[k]=Object.assign({},d[k],isObj(cp[k])?cp[k]:{})});
+  var c=Object.assign({},o,{notes:(o.notes||[]).slice(),noteSecs:(o.noteSecs||noteSecsDefault()).slice(),compass:cp,memos:(o.memos||[]).slice(),moved:(o.moved||[]).slice()});
+  return {hit:moveOld(c),state:c};
+}
+function hasOld(o){return movedCopy(o).hit}
+function oldPart(o){return canon([o.notes||[],o.noteSecs||[],o.compass||{}])}
 /* 어떤 값이 들어와도 예외 없이 올바른 모양의 데이터를 돌려준다. 읽을 수 없는 항목만 건너뛴다. */
 function normalize(o){
   var b=blank();
@@ -969,7 +984,6 @@ function normalize(o){
     if(isObj(o.compass))['prod','piano'].forEach(function(k){var src=o.compass[k];if(!isObj(src))return;CP_FIELDS.forEach(function(f){if(typeof src[f[0]]==='string')b.compass[k][f[0]]=src[f[0]].slice(0,2000)})});
     if(isObj(o.timer))b.timer=o.timer;
     if(Array.isArray(o.moved)){var seenV=Object.create(null);o.moved.forEach(function(x){if(typeof x==='string'&&x&&!seenV[x]){seenV[x]=1;b.moved.push(x)}})}
-    moveOld(b);
   }catch(e){}
   return b;
 }
@@ -1017,13 +1031,11 @@ function seed(){
   return b;
 }
 var loadWarn='';
-var preMove=null; /* 메뉴를 줄이기 전 버전이 저장한 원문. 편집 탭이 되면 저장 전에 자동 보관본으로 남긴다 */
 /* 저장소를 못 읽는 것(storageOK)과 저장된 내용이 깨진 것을 구분한다. 깨진 원본은 지우지 않고 따로 보관한다. */
 function load(){
   var raw=null;
   try{raw=localStorage.getItem(KEY)}catch(e){storageOK=false;return seed()}
   lastRaw=raw; /* 저장 직전 비교용: 이 탭이 마지막으로 읽거나 쓴 원문 */
-  preMove=null;
   if(!raw)return seed();
   var o=null;
   try{o=JSON.parse(raw)}catch(e){o=null}
@@ -1032,7 +1044,6 @@ function load(){
     loadWarn='이 기기에 저장된 기록을 읽지 못해 새로 시작했습니다. 깨진 원본은 따로 보관해 두었습니다.';
     return seed();
   }
-  if(!Array.isArray(o.moved))preMove=raw; /* moved가 없으면 예전 버전이 저장한 기록 */
   return normalize(o);
 }
 /* ---------- 이 기기에 저장 ----------
@@ -1057,6 +1068,7 @@ function save(){
   if(!tabEditor){roRevert();return}
   persistMain();
   if(tabEditor)syncTouch();
+  if(!moveHold)startMove(); /* 예전 백업을 불러오거나 되돌려서 옛 노트·기준이 다시 들어온 경우 */
 }
 /* 입력란을 비우기 전에 부른다. 지금 저장할 수 없으면 false이고, 입력은 건드리지 않는다.
    이미 보기 전용 / 지금 막 권한을 잃음 / 다른 탭이 먼저 저장함(최신 기록을 받은 뒤 다시 누르면 저장됨) */
@@ -2380,7 +2392,7 @@ function snapReload(){
 /* 지울 차례: 지켜야 할 종류가 아닌 가장 오래된 것, 모두 지킬 종류면 가장 오래된 것 */
 function snapVictims(list,max){
   var a=list.slice(),out=[];
-  while(a.length>max){var i=a.findIndex(function(x){return !SNAP_KEEP[x.reason]});if(i<0)i=0;out.push(a.splice(i,1)[0])}
+  while(a.length>max){var i=a.findIndex(function(x){return !SNAP_KEEP[x.reason]});if(i<0)i=a.findIndex(function(x){return x.reason!=='before-move'});if(i<0)i=0;out.push(a.splice(i,1)[0])} /* 메뉴 정리 전 원본은 맨 마지막까지 남긴다 */
   return out;
 }
 function snapTrim(){
@@ -2423,7 +2435,7 @@ function takeSnap(reason,str,force){
   if(!tabEditor&&!force)return;
   try{str=str||JSON.stringify(S)}catch(e){return}
   snapInit();
-  snapRun(function(){
+  return snapRun(function(){
     var list=snapCache;
     if(!force){
       if(list.length&&list[list.length-1].str===str)return;
@@ -2478,7 +2490,7 @@ function importText(txt){
   if(rawN>0&&goodN===0)return ferr('백업 파일에서 읽을 수 있는 기록이 없습니다. 파일이 손상됐을 수 있어 현재 기록은 그대로 두었습니다.');
   var lost=rawN-goodN;
   metroStop();closeSheet();
-  takeSnap('before-import');withUndo(lost>0?'기록을 불러왔습니다. 읽을 수 없는 항목 '+lost+'개는 건너뛰었습니다.':'기록을 불러왔습니다.',function(){S=n;resetTimer();tidyState()});
+  moveHold=null;takeSnap('before-import');withUndo(lost>0?'기록을 불러왔습니다. 읽을 수 없는 항목 '+lost+'개는 건너뛰었습니다.':'기록을 불러왔습니다.',function(){S=n;resetTimer();tidyState()});
 }
 /* 파일로 내보내기. iPhone·iPad는 a[download]가 홈 화면 앱에서 막히거나 새 탭에 글자만 띄우는 일이 있어, 되면 공유 시트(파일에 저장)를 먼저 쓴다.
    ok()는 실제로 저장(공유)이 끝났을 때만 부른다 → 백업 날짜도 그때만 기록 */
@@ -2505,7 +2517,8 @@ function anchorSave(name,data,ok){
 }
 function exportFile(){
   downloadText('studio-log-'+today()+'.json',exportText(),function(viaAnchor){
-    markBackup();
+    markBackup();exportedPart=oldPart(S);
+    if(moveHold&&moveHold.why==='backup')startMove();
     toast(viaAnchor===true&&(window.claude||IS_IOS)?'다운로드가 시작되지 않으면 JSON 복사를 사용하세요.':'JSON 파일을 내보냈습니다.');
   });
 }
@@ -2748,11 +2761,11 @@ ACT['close-day']=function(){closeDaySheet()};
 ACT['sync-day']=function(){closeDaySheet(clockDay())};ACT['sync-day-old']=function(){S.curDay=clockDay();save();render();toast('오늘 날짜로 맞췄어요.')};
 ACT['snaps']=function(){snapRefresh().then(snapSheet)};
 ACT['snap-memos']=function(b){var x=snapList()[+b.dataset.i],o=x&&parseStr(x.str);if(!o)return;
-  o=normalize(o); /* 메뉴 정리 전 보관본이면 옛 노트·기준에서 메모를 만들어 준다 */
+  o=movedCopy(normalize(o)).state; /* 메뉴 정리 전 보관본이면 옛 노트·기준에서 메모를 만들어 준다 */
   var add=o.memos.filter(function(m){return isObj(m)&&!find(S.memos,m.id)&&!S.memos.some(function(y){return y.body===m.body&&y.title===m.title})});
   if(!add.length){toast('되살릴 메모가 없어요. 지금 메모와 같아요.');return}
   closeSheet();withUndo('메모 '+add.length+'개를 되살렸어요.',function(){add.forEach(function(m){S.memos.push(JSON.parse(JSON.stringify(m)))})});};
-ACT['snap-all']=function(b){var x=snapList()[+b.dataset.i],o=x&&parseStr(x.str);if(!o)return;closeSheet();takeSnap('before-import');withUndo('보관본으로 되돌렸어요.',function(){var cd=S.curDay;S=normalize(o);if(!S.curDay)S.curDay=cd;resetTimer()})};
+ACT['snap-all']=function(b){var x=snapList()[+b.dataset.i],o=x&&parseStr(x.str);if(!o)return;closeSheet();moveHold=null;takeSnap('before-import');withUndo('보관본으로 되돌렸어요.',function(){var cd=S.curDay;S=normalize(o);if(!S.curDay)S.curDay=cd;resetTimer()})};
 ACT['today-tab']=function(b){ui.todayTab=b.dataset.t;try{localStorage.setItem('studio-log-tab',ui.todayTab)}catch(e){}render();var nb=$('#tt-'+ui.todayTab);if(nb)nb.focus()};
 ACT['wake-now']=function(){var n=new Date();dayRec(today(),true).wake=pad(n.getHours())+':'+pad(n.getMinutes());save();render();toast('기상 시각을 기록했어요.')};
 ACT['wake-edit']=function(){wakeSheet()};
@@ -2774,6 +2787,7 @@ function saveMeta(){try{localStorage.setItem(SKEY,JSON.stringify(meta))}catch(e)
 /* 클라우드에 올리는 문자열. 정규화한 뒤 키 순서를 고정해서 같은 내용이면 항상 같은 문자열이 된다. (타이머는 기기마다 따로) */
 function stateStr(st){var n=normalize(st);delete n.timer;n.appVer=Math.max(APP_VER,+(st&&st.appVer)||0);return canon(n)}
 function cloudStr(){return stateStr(S)}
+function movedStr(st){return stateStr(movedCopy(normalize(st)).state)} /* 한쪽만 옮긴 상태여도 같은 기록인지 비교할 때 */
 function parseStr(s){try{var o=JSON.parse(s);return isObj(o)?o:null}catch(e){return null}}
 function setBase(str){sync.lastStr=str;try{localStorage.setItem(BKEY,str)}catch(e){}}
 function readBase(){try{return localStorage.getItem(BKEY)||''}catch(e){return ''}}
@@ -2924,18 +2938,28 @@ function looksGenerated(t,def){
   return t.title===p.title&&t.cat===p.cat&&(t.time||'')===p.time&&(t.timeEnd||'')===p.timeEnd&&(t.note||'')===p.note&&(t.color||'')===p.color;
 }
 function taskLabel(t){return (t.seriesId?'반복 일정 “':'일정 “')+t.title+'”'}
-function mergeStates(base,local,remote){try{return mergeStates0(base,local,remote)}finally{MERGE_OLD_REMOTE=false}}
-function mergeStates0(base,local,remote){
+/* 이 기기가 이미 메모로 옮겼으면 기준(base)과 저쪽도 옮긴 모양으로 맞춰 비교한다(중복·되살아남 방지).
+   plain이거나 이 기기가 보류 중이면 있는 그대로 합친다: 노트 원본은 원본대로, 메모는 메모대로 합쳐진다.
+   옮긴 모양으로 합쳐서 한도를 넘으면, 더 작은 쪽인 그대로 합친 결과를 쓴다. */
+function mergeStates(base,local,remote,plain){
+  try{
+    var mv=!plain&&!hasOld(local),r=mergeStates0(base,local,remote,mv);
+    if(mv&&r.movedRemote){
+      var n=byteLen(stateStr(r.state));
+      if(n>CLOUD_MAX){var q=mergeStates0(base,local,remote,false);if(byteLen(stateStr(q.state))<n)return q}
+    }
+    return r;
+  }finally{MERGE_OLD_REMOTE=false}
+}
+function mergeStates0(base,local,remote,mv){
   var conf=[],B=base||{tasks:[],projects:[],pieces:[],series:[],settings:{}},out=blank();
-  if(base){ /* 기준(base)이 예전 모양이어도 같은 방식으로 메모를 만들어 둔 상태로 비교한다 */
-    var bm={notes:base.notes||[],noteSecs:base.noteSecs||noteSecsDefault(),compass:base.compass||compassDefaults(),memos:(base.memos||[]).slice(),moved:(base.moved||[]).slice()};
-    try{moveOld(bm);B=Object.assign({},base,{memos:bm.memos,moved:bm.moved})}catch(e){}
-  }
+  var movedRemote=false;
   /* 예전 버전 앱은 모르는 항목(메모 등)을 빼고 저장한다. 빠진 항목은 '지운 것'이 아니라 '안 건드린 것'으로 본다 */
   remote=Object.assign({},remote);
   MERGE_OLD_REMOTE=!(+remote.appVer>=APP_VER);
   NEWER_KEYS.forEach(function(k){if(!(k in remote))remote[k]=(B&&k in B)?B[k]:local[k]});
   if(isObj(remote.settings)&&isObj(local.settings)){var rs=Object.assign({},remote.settings);Object.keys(local.settings).forEach(function(k){if(!(k in rs))rs[k]=(B&&isObj(B.settings)&&k in B.settings)?B.settings[k]:local.settings[k]});remote.settings=rs}
+  if(mv){if(base)B=movedCopy(B).state;var mr=movedCopy(remote);movedRemote=mr.hit;remote=mr.state}
   var defOf=function(sid){return find(remote.series,sid)||find(local.series,sid)};
   out.series=mergeList(B.series,local.series,remote.series,function(b,l,r){return mergeSeriesDef(b,l,r,conf)},
     {conf:conf,label:function(s){return '반복 “'+s.tpl.title+'”'},unchanged:function(b,x){return same(coreDef(b),coreDef(x))}});
@@ -3006,7 +3030,7 @@ function mergeStates0(base,local,remote){
     g.forEach(function(t){if(t!==keep&&fresh(t))drop[t.id]=1});
   });
   out.tasks=out.tasks.filter(function(t){return !drop[t.id]});
-  return {state:normalize(out),conflicts:uniqList(conf)};
+  return {state:normalize(out),conflicts:uniqList(conf),movedRemote:movedRemote};
 }
 
 /* ---- 동기화 ---- */
@@ -3070,7 +3094,7 @@ function handleDoc(d){
         return;
       }
       if(+r.appVer>APP_VER){newerApp();return}
-      if(meaningful()&&stateStr(r)!==cloudStr()){sync.choice=d;syncUI();askWhich();return}
+      if(meaningful()&&movedStr(r)!==movedStr(S)){sync.choice=d;syncUI();askWhich();return}
       adopt(r,+d.updatedAt||0,false,typeof d.data==='string'?byteLen(d.data):0);return;
     }
     onRemote(d);
@@ -3127,7 +3151,7 @@ function adopt(r,ts,notify,bytes){
   if(bytes)sync.size=bytes,sync.sizeAt=Date.now();
   /* 예전 버전 앱이 올린 기록은 그대로 받지 않는다: 이 기기 기록과 합쳐서(빠진 항목·칸은 안 건드린 것으로) 받은 뒤 다시 올린다 */
   var old=!(+r.appVer>=APP_VER),miss=old?['old']:[];
-  if(old){var bs=parseStr(sync.lastStr);r=mergeStates(bs||parseStr(cloudStr()),parseStr(cloudStr()),r).state}
+  if(old){var bs=parseStr(sync.lastStr);r=mergeStates(bs||parseStr(cloudStr()),parseStr(cloudStr()),r,true).state} /* 옮기기는 아래 startMove()가 원본을 보관한 뒤에 한다 */
   var changed=stateStr(r)!==cloudStr();
   if(changed)snapIfShrinks(JSON.stringify(S),r);
   clearTimeout(sync.pushT);sync.pushT=null; /* 받기 전에 예약해 둔 쓰기는 취소한다 */
@@ -3141,6 +3165,7 @@ function adopt(r,ts,notify,bytes){
   syncUI();
   if(changed&&notify)toast('다른 기기에서 바뀐 기록을 불러왔습니다.');
   if(miss.length){meta.dirty=true;saveMeta();pushSoon(400)}
+  startMove();
 }
 /* 기록이 바뀌었을 때(save) 부른다. 로그인 전이어도 이 계정과 맞춘 기기라면 바뀐 사실을 기억해 둔다. */
 /* 지금 기록을 올린다면 될 크기를 가끔(30초에 한 번) 재서, 800KiB를 넘기 전에 미리 알린다 */
@@ -3197,26 +3222,27 @@ function pushNow(opts){
   sync.pushing=true;sync.again=false;sync.state='saving';syncUI();
   firebase.firestore().runTransaction(function(tx){ /* 재시도될 수 있으므로 여기서는 이 기기 상태를 바꾸지 않는다 */
     return tx.get(ref).then(function(snap){
-      var remote=snap.exists?snap.data():null,rts=remote&&+remote.updatedAt||0,send=local,merged=null,conflicts=[],skip=false;
+      var remote=snap.exists?snap.data():null,rts=remote&&+remote.updatedAt||0,send=local,merged=null,conflicts=[],skip=false,oldRemote='';
       if(remote&&!opts.force){
         var r=parseRemote(remote);
         if(!r)throw {code:'bad-remote'};
         if(+r.appVer>APP_VER)throw {code:'newer-app'};
         if(rts>last){
           if(stateStr(r)===local)skip=true;
-          else{var res=mergeStates(base?parseStr(base):null,parseStr(local),r);merged=normalize(res.state);delete merged.timer;conflicts=res.conflicts;send=stateStr(merged)}
+          else{var res=mergeStates(base?parseStr(base):null,parseStr(local),r);merged=normalize(res.state);delete merged.timer;conflicts=res.conflicts;send=stateStr(merged);if(res.movedRemote)oldRemote=JSON.stringify(r)}
         }
       }
       var ts=skip?rts:Math.max(Date.now(),rts+1),bytes=byteLen(send);
       if(!skip&&bytes>CLOUD_MAX)throw {code:'too-big',size:bytes}; /* 한도를 넘으면 쓰지 않는다: 클라우드의 기존 문서를 그대로 둔다 */
       if(!skip)tx.set(ref,{data:send,updatedAt:ts});
-      out={ts:ts,sent:send,bytes:bytes,localAtStart:local,merged:merged,conflicts:conflicts};
+      out={ts:ts,sent:send,bytes:bytes,localAtStart:local,merged:merged,conflicts:conflicts,oldRemote:oldRemote};
     });
   }).then(function(){sync.pushing=false;finishPush(out)},pushFail);
 }
 /* 올리기가 끝난 뒤: 합쳐진 내용을 이 기기에 반영하고 기준(base)을 갱신한다 */
 function finishPush(o){
   if(o.merged&&sheetBusy()){sync.adoptQ=o;return}  /* 입력창이 열려 있으면 닫힌 뒤에 반영 */
+  if(o.oldRemote)keepOld(o.oldRemote,oldPart(normalize(parseStr(o.oldRemote)))).then(null,function(){}); /* 저쪽 노트가 이 기기 원본과 달랐으면 그 원본도 남긴다 */
   var now=cloudStr(),conflicts=o.conflicts.slice(),replaced=false;
   if(o.merged&&now!==o.sent){
     /* 올리는 동안 이 기기에서 또 고쳤다면, 그 변경을 합쳐진 내용 위에 다시 얹는다 */
@@ -3237,6 +3263,7 @@ function finishPush(o){
   else if(replaced)toast('다른 기기에서 바뀐 기록을 합쳐 불러왔습니다.');
   if(held)onRemote(held);
   else if(meta.dirty||again)pushSoon(again?0:400);
+  startMove();
 }
 function countText(x){return '프로젝트 '+(x.projects||[]).length+'개 · 일정 '+(x.tasks||[]).length+'개 · 연습곡 '+(x.pieces||[]).length+'개'}
 function askWhich(){
@@ -3414,18 +3441,57 @@ function editorStart(){
   if(!isDate(S.curDay)){S.curDay=clockDay();save()}
   meta=readMeta();
   if(meta.uid){if(meta.dirty)sync.lastStr=readBase();else setBase(cloudStr())}
-  keepBeforeMove();
+  moveHold=null;startMove();
   if(tidyState())save();
   syncResume();sizeCheck();
   refreshAlerts();
 }
-/* 이전 전 원문을 보관본에 남긴 뒤 새 모양으로 저장한다. 원본 항목은 기록 안에도 그대로 남는다 */
-function keepBeforeMove(){
-  if(!preMove)return;
-  takeSnap('before-move',preMove,true);preMove=null;
-  var n=S.memos.filter(function(m){return String(m.id).indexOf('mv-')===0}).length;
-  save();
-  if(n)toast('학습 노트·나의 기준에 직접 쓴 내용을 메모 '+n+'개로 옮겼어요.',false,8000);
+/* ---- 옛 학습 노트·나의 기준을 메모로 옮기기 (편집 탭에서만) ----
+   1) 옮긴 뒤 크기를 먼저 잰다. 클라우드 한도를 넘게 되면 옮기지 않고 보류한다.
+   2) 원문을 자동 보관본에 저장하고, 실제로 저장됐는지 확인한다. 안 되면 보류한다(JSON으로 내보내면 이어서 옮긴다).
+   3) 옮긴 기록을 저장한다. 실패하면 옮기기 전으로 되돌린다.
+   보류한 동안 원본은 기록·백업·클라우드에 그대로 있고, 앱을 열 때와 [다시 시도]에서 다시 해 본다. */
+var moveHold=null,moving=false,exportedPart='';
+function keepOld(str,part){ /* 같은 원본이 이미 보관돼 있으면 또 만들지 않는다 */
+  var have=function(){return snapCache.some(function(x){if(x.reason!=='before-move')return false;var o=parseStr(x.str);return !!o&&oldPart(normalize(o))===part})};
+  snapInit();
+  return snapRun(function(){return have()}).then(function(y){return y||takeSnap('before-move',str,true).then(have)});
+}
+function holdMove(h){moveHold=h;refreshAlerts()}
+function startMove(){
+  if(moving||!tabEditor)return;
+  var mv=movedCopy(S);
+  if(!mv.hit){if(moveHold)holdMove(null);return}
+  var before=byteLen(stateStr(S)),after=byteLen(stateStr(mv.state));
+  if(after>CLOUD_MAX&&after>before){holdMove({why:'size',before:before,after:after});return}
+  var part=oldPart(S),raw=lastRaw,ro=raw&&parseStr(raw),timer=0;
+  if(!ro||oldPart(normalize(ro))!==part)raw=JSON.stringify(S);
+  moving=true;
+  Promise.race([keepOld(raw,part),new Promise(function(res){timer=setTimeout(function(){res(false)},10000)})]).then(null,function(){return false}).then(function(ok){
+    clearTimeout(timer);moving=false;
+    if(!tabEditor)return;
+    if(oldPart(S)!==part){startMove();return} /* 그 사이 기록이 바뀌었다(동기화·불러오기): 처음부터 */
+    if(!ok&&exportedPart!==part){holdMove({why:'backup'});return}
+    var prev=S,had=Object.create(null);S.memos.forEach(function(m){had[m.id]=1});
+    S=movedCopy(S).state;
+    if(!persistMain()){
+      if(!storageOK){S=prev;persistMain();holdMove({why:'space'})}
+      return;
+    }
+    moveHold=null;syncTouch();
+    var n=S.memos.filter(function(m){return !had[m.id]}).length;
+    if(drag)refreshAlerts();else render();
+    if(n&&$('#toast').hidden)toast('학습 노트·나의 기준에 직접 쓴 내용을 메모 '+n+'개로 옮겼어요. 원본은 [백업]의 자동 보관본에 있어요.',false,8000);
+  });
+}
+ACT['move-retry']=function(){startMove();if(moveHold&&!moving)toast('아직 옮길 수 없어요. 원본은 그대로 있어요.',false,5000)};
+function moveHoldHtml(){
+  if(!moveHold)return '';
+  var w=moveHold.why,t=w==='size'?'메모로 옮기면 기록이 '+kib(moveHold.before)+'에서 '+kib(moveHold.after)+'가 되어 클라우드 한도(약 '+kib(CLOUD_MAX)+')를 넘어요. 안 쓰는 메모나 지난 기록을 약 '+Math.ceil((moveHold.after-CLOUD_MAX)/1024)+' KiB 이상 정리한 뒤 다시 시도해 주세요.'
+    :w==='space'?'이 기기의 저장 공간이 부족해요. 공간을 비운 뒤 다시 시도해 주세요.'
+    :'옮기기 전 원본을 이 기기에 보관하지 못했어요. JSON 파일로 내보내면 이어서 옮깁니다.';
+  return '<div class="notice warn"><span><b>메모로 옮기기 보류</b> · 예전 학습 노트·나의 기준을 아직 옮기지 않았어요. '+t+' 원본은 지워지지 않고 그대로 있으며 JSON 백업에도 들어 있어요.</span><div class="t-btns">'+
+    (w==='size'?'':'<button type="button" class="btn sm primary" data-act="export-file">JSON 파일로 내보내기</button>')+'<button type="button" class="btn sm" data-act="move-retry">다시 시도</button></div></div>';
 }
 function readMeta(){try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}}
 /* 편집 탭이 저장하면 보기 전용 탭이 곧바로 따라간다. 편집 탭에 다른 탭의 저장이 들어오면(예전 버전 탭 등) 다음 저장 때 persistMain()이 막는다 */
@@ -3516,6 +3582,7 @@ function alertsHtml(){
   }
   if(unsavedStr)h+='<div class="notice bad"><span><b>저장 못 한 변경</b> · 편집 권한이 다른 탭으로 넘어가거나 다른 탭이 먼저 저장해서, 이 탭의 '+new Date(unsavedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' 내용이 저장되지 않았어요. 파일로 받아 두면 [백업]에서 필요한 부분을 되살릴 수 있어요(자동 보관본에도 남겨 두었어요).</span><div class="t-btns"><button type="button" class="btn sm primary" data-act="export-unsaved">그 내용 JSON으로 내보내기</button><button type="button" class="btn sm" data-act="unsaved-dismiss">닫기</button></div></div>';
   if(!storageOK)h+='<div class="notice bad"><span><b>저장 실패</b> · 이 기기에 기록을 저장하지 못했어요(저장 공간 부족이나 브라우저 설정). 지금 바꾼 내용은 창을 닫으면 사라질 수 있어요. 먼저 JSON으로 내보내 두세요.</span><div class="t-btns"><button type="button" class="btn sm primary" data-act="export-file">JSON 파일로 내보내기</button><button type="button" class="btn sm" data-act="save-retry">다시 저장</button></div></div>';
+  if(tabEditor)h+=moveHoldHtml();
   var cz=meta.uid?Math.max(sync.size,sync.est,sync.rejected):0,over=meta.uid&&sync.rejected>=CLOUD_MAX;
   if(cz>=CLOUD_WARN)h+='<div class="notice '+(over?'bad':'warn')+'"><span><b>클라우드 용량</b> · '+
     (over?'올리려던 기록이 '+kib(sync.rejected)+'라 한도(약 '+kib(CLOUD_MAX)+')를 넘어 올리지 않았어요. 클라우드에 저장된 기록은 '+(sync.size?kib(sync.size):'크기 모름')+' 그대로이고, 이 기기 기록도 그대로예요.'
