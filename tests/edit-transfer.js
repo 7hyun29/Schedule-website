@@ -5,7 +5,7 @@ const {chromium}=require('playwright'),{server,ctxFor}=require('./harness');
  let b;
  try{
  b=await chromium.launch(process.env.CHROME?{executablePath:process.env.CHROME}:{});
- const ctx=await ctxFor(b);
+ const ctx=await ctxFor(b);await ctx.addInitScript(()=>localStorage.setItem('studio-log-memotab','memo'));
  const url='http://localhost:'+srv.address().port+'/#';
  let owner=await ctx.newPage();
  await owner.goto(url+'memo');

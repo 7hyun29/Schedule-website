@@ -21,6 +21,8 @@ const MOCK=`(function(){
 })();`;
 async function ctxFor(browser,opts={}){
   const ctx=await browser.newContext({viewport:opts.viewport||{width:1200,height:900},locale:'ko-KR',acceptDownloads:true});
+  /* 메모 화면의 첫 구역은 '미분류'다. 일반 메모를 쓰는 기존 테스트는 '일반 메모' 구역에서 시작한다 */
+  if(!opts.inbox)await ctx.addInitScript(()=>{if(!localStorage.getItem('studio-log-memotab'))localStorage.setItem('studio-log-memotab','memo')});
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/,r=>r.abort());
   if(opts.cloud){
     const cl=opts.cloud;

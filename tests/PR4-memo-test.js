@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
  let browser;
  try {
   browser=await chromium.launch(process.env.CHROME?{executablePath:process.env.CHROME}:{});
-  const ctx=await ctxFor(browser);
+  const ctx=await ctxFor(browser);await ctx.addInitScript(()=>localStorage.setItem('studio-log-memotab','memo'));
   const url='http://localhost:'+srv.address().port+'/#memo';
   const a=await ctx.newPage(); await a.goto(url);await a.waitForSelector('#mm-new');
   await a.waitForFunction(async()=> (await navigator.locks.query()).held.length>0);

@@ -42,6 +42,7 @@ class Env:
                        if r.request.url.startswith(URL) else r.abort())
         if lease: self.ctx.add_init_script(LEASE_INIT)
         self.errs = []
+        self.ctx.add_init_script("if(!localStorage.getItem('studio-log-memotab'))localStorage.setItem('studio-log-memotab','memo')")
         if seed: self.ctx.add_init_script("if(!localStorage.getItem('%s'))localStorage.setItem('%s',%s)" % (KEY, KEY, json.dumps(seed)))
 
     def tab(self, hash='#memo', editor=None):
